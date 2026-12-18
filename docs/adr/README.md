@@ -25,4 +25,4 @@ Candidate topics are listed in
 
 | ADR | Title | Status |
 |---|---|---|
-| *none yet* | | |
+| [0001](0001-execution-order-and-feedback-loops.md) | Execution order and feedback loops | Proposed |
