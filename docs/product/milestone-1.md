@@ -1,0 +1,161 @@
+# Milestone 1: Live Node Editor on a Simple Plant
+
+**Status:** Accepted
+**Last updated:** 2026-12-19
+
+## Goal
+
+Build a controller for a simple single-axis plant in a visual node editor, run it live, tune it
+while it runs, and see every signal. All of it rests on a graph engine that is headless,
+deterministic and verified against an analytical solution.
+
+The plant is deliberately simple: if a plot looks wrong, the cause is the editor or the engine,
+not complicated physics. The 6-DOF quadcopter comes in [milestone 2](roadmap.md).
+
+## Scope
+
+### In scope
+
+- Visual node editor: add, remove, move and connect nodes; edit parameters
+- Graph validation with understandable error messages
+- Live (real-time) execution of the graph
+- Live parameter tuning
+- The seven node types listed below
+- Live signal plots (Viewer node)
+- Simple 2D animated view of the plant
+- Saving and loading graphs to a human-readable file
+- Headless automated tests of the engine, including an analytical correctness check
+
+### Out of scope (deferred, see [roadmap](roadmap.md))
+
+- Undo/redo, copy/paste, themes (the design must not block them)
+- Structural edits that apply while the simulation keeps running
+- Estimator nodes: complementary, alpha-beta, Kalman
+- Primitive nodes: Gain, Integrator, Derivative
+- Batch (faster than real time) runs from the UI, CSV export
+- Analysis tools: linearization, Bode plots, stability margins, auto-tuning
+- 3D view, quadcopter, fixed-wing
+- Compatibility between graph file format versions
+
+## Functional requirements
+
+### FR1: Node editor
+
+- FR1.1 The user can add any of the M1 node types to a canvas, move them, and delete them.
+- FR1.2 The user can connect an output port to an input port, and remove connections.
+- FR1.3 The editor refuses connections between incompatible signal types.
+- FR1.4 The user can view and edit a node's parameters.
+
+### FR2: Node interface
+
+Every node type declares:
+
+- **Input ports:** each one *required*, *optional with a default value*, or *variadic*
+  (any number of connections, e.g. Sum and Viewer).
+- **Output ports.**
+- **Parameters:** user-set values that change only when edited. Every parameter has a valid
+  default, so a new node can run as soon as its required inputs are connected.
+
+The editor and the validator both rely on this declaration.
+
+### FR3: Signals
+
+- FR3.1 Ports and wires are **typed**.
+- FR3.2 M1 implements the typing mechanism and only the types it uses: `Scalar`.
+  `Vec3` and `Quaternion` are added in milestone 2, when a node produces them.
+
+### FR4: Node set
+
+| Node | Inputs | Outputs | Parameters | Purpose |
+|---|---|---|---|---|
+| **Source** | none | `value` | mode (constant / step / sine), amplitude, offset, step time, frequency | Produces setpoints and test signals |
+| **PID** | `setpoint` (req), `measurement` (req), `feedforward` (opt, default 0) | `command`, `error` | Kp, Ki, Kd, output limits | Closed-loop control |
+| **Plant** | `actuator` (req) | `angle`, `rate` | inertia, damping, initial state | Single-axis rotational vehicle: torque in, motion out |
+| **Noise** | `signal` (req) | `signal` | standard deviation, seed | Simulates a messy sensor |
+| **Low-pass** | `signal` (req) | `signal` | cutoff / time constant | Smooths a signal |
+| **Sum** | `inputs` (variadic, each with sign + or −) | `sum` | signs | Combines signals, e.g. injecting a disturbance |
+| **Viewer** | `signals` (variadic) | none | time window, labels | Plots signals live |
+
+Exact port names, units and parameter ranges are refined during design; the roles above are
+the requirement.
+
+### FR5: Validation
+
+- FR5.1 A graph runs only if it is valid: every required input is connected, all connections
+  are type-compatible, and the execution order is well defined.
+- FR5.2 Feedback loops through the plant are valid (that is the point of a controller).
+- FR5.3 An invalid graph shows *why* it is invalid, pointing at the offending node or port.
+
+### FR6: Live execution
+
+- FR6.1 The user starts, pauses and resets the simulation.
+- FR6.2 While running, simulation time advances in step with real time.
+- FR6.3 **Parameter edits** apply immediately, without a restart.
+- FR6.4 **Structural edits** (adding or removing nodes, rewiring) pause or reset the
+  simulation. It can resume once the graph is valid again.
+
+### FR7: Observation
+
+- FR7.1 Viewer nodes plot their input signals live over a scrolling time window.
+- FR7.2 A 2D view animates the plant (e.g. a bar rotating to the plant's angle).
+- FR7.3 Views only **read** simulation state; they never change it.
+
+### FR8: Persistence
+
+- FR8.1 The user saves a graph (nodes, connections, parameter values, editor layout) to a
+  human-readable file, and loads it back.
+- FR8.2 Graph meaning (nodes, connections, parameters) and editor layout (node positions) are
+  kept distinguishable, so a headless test can load a graph without any UI.
+
+## Non-functional requirements
+
+- **NFR1: Headless core.** The graph model and engine can be built, run and tested without a
+  window or GUI dependency.
+- **NFR2: Determinism.** Same graph + parameters + seeds → identical output, every run.
+- **NFR3: Time-agnostic engine.** The engine advances in fixed steps when asked and never
+  reads the wall clock. Real-time pacing belongs to a separate driver.
+- **NFR4: Platform.** Works on Linux. Builds for Windows (best-effort, manual spot-check).
+- **NFR5: Quality bar.** `cargo fmt`, `cargo clippy` and `cargo test` pass.
+
+## Acceptance demo (definition of done)
+
+Milestone 1 is complete when all nine steps work:
+
+1. **Build.** Open VECTOR. Add Source (step 0 → 10° at t = 1 s), PID, Plant and Viewer. Wire
+   setpoint → PID, PID command → Plant, Plant angle → PID measurement, and setpoint + angle → Viewer.
+2. **Validate.** Disconnect the PID's measurement. VECTOR explains why the graph is invalid
+   and refuses to run it.
+3. **Run live.** Reconnect and press Run. The 2D view tilts toward 10°; the Viewer plots
+   setpoint vs. angle in real time.
+4. **Tune live.** Change Kp, Ki and Kd while running. The response changes immediately,
+   without a restart.
+5. **Messy vs. clean.** Insert Noise after the plant angle and Low-pass before the PID.
+   Rewiring pauses the run; it resumes once valid. The Viewer shows true, noisy and filtered
+   angle together.
+6. **Disturb.** Use Sum to add a disturbance to the actuator command; the PID rejects it.
+7. **Persist.** Save, quit, reopen, load. Graph, wiring and parameter values are identical.
+8. **Prove correctness (automated, headless).**
+   - The plant driven open-loop by constant torque τ, from rest, matches θ(t) = ½·(τ/I)·t²
+     within a stated tolerance (with damping set to zero).
+   - Running the same graph with the same noise seed twice gives identical output.
+9. **Windows (best-effort).** The project builds for a Windows target.
+
+## Questions for the architecture phase
+
+Product requirements that raise design questions. Each is a candidate ADR. **None is decided.**
+
+1. **Feedback cycles.** With the plant inside the graph, control loops are cycles. How is
+   execution order defined? (A common rule: stateful nodes output their current state before
+   taking new input.)
+2. **Signal typing.** How are port types represented and checked, so that `Vec3` and
+   `Quaternion` can be added in M2 without reworking the engine?
+3. **Edit operations.** How are graph edits expressed so that validation, live/structural edit
+   rules, and later undo/redo all build on the same mechanism?
+4. **Live mode.** How do the running simulation and the editor share state (same thread vs.
+   separate threads, message passing vs. shared data)?
+5. **Graph files.** How are graph meaning and editor layout separated in the saved format?
+6. **Vehicle boundary.** Where exactly is the edge between the Plant node and vehicle physics,
+   so the M2 quadcopter fits without changing the engine?
+7. **Crate/module structure.** Which parts are separate modules or crates, and in which
+   direction do dependencies point?
+8. **GUI technology.** Which GUI/rendering stack, given Linux + Windows and live plotting?

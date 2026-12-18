@@ -1,0 +1,38 @@
+# Roadmap
+
+**Status:** Accepted
+**Last updated:** 2026-12-19
+
+Everything beyond milestone 1 is an **ambition, not a commitment**. Order and content will be
+revisited after each milestone, based on what was learned.
+
+## Milestone 1: Live node editor on a simple plant
+
+See [milestone-1.md](milestone-1.md).
+
+## Milestone 2: Quadcopter (proposed)
+
+- Full 6-DOF rigid-body quadcopter with quaternion attitude
+- `Vec3` and `Quaternion` signal types
+- Motor mixing: from body torques and thrust to four motor commands
+- Cascaded control: rate → attitude (position control as a possible extension)
+- 3D view of the vehicle
+- Validates quality goal 1: the quadcopter plugs in without engine changes
+
+## Milestone 3: Sensors and estimation (proposed)
+
+- Realistic sensor models (IMU: gyroscope and accelerometer with noise, bias, delay)
+- Estimator nodes: complementary filter, alpha-beta filter, Kalman / extended Kalman filter
+- Comparing true vs. measured vs. estimated attitude
+
+## Later ambitions (unordered)
+
+- Editor conveniences: undo/redo, copy/paste, themes
+- Structural edits applied while the simulation keeps running
+- Primitive nodes (Gain, Integrator, Derivative), to build a PID by hand and compare
+- Batch runs faster than real time, step-response metrics (overshoot, settling time)
+- Exporting recorded signals (CSV)
+- Analysis tools: linearization, Bode plots, stability margins
+- Automatic tuning
+- Graph file format versioning
+- Fixed-wing aircraft
