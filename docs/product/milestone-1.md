@@ -165,7 +165,7 @@ Milestone 1 is complete when all nine steps work:
 Product requirements that raise design questions. Each is a candidate ADR. **None is decided.**
 
 1. **Feedback cycles.** With the plant inside the graph, control loops are cycles. How is
-   execution order defined? *Proposed in [ADR 0001](../adr/0001-execution-order-and-feedback-loops.md).*
+   execution order defined? *Decided in [ADR 0001](../adr/0001-execution-order-and-feedback-loops.md).*
 2. **Signal typing.** How are port types represented and checked, so that `Vec3` and
    `Quaternion` can be added in M2 without reworking the engine?
 3. **Edit operations.** How are graph edits expressed so that validation, live/structural edit

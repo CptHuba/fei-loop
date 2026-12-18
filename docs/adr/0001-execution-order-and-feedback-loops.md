@@ -1,6 +1,6 @@
 # ADR 0001: Execution Order and Feedback Loops
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-19
 
 ## Problem
