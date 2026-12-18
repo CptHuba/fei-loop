@@ -31,6 +31,13 @@ Requirements involved:
      current state and its current inputs. Nodes without feedthrough answer from state alone.
    - **Update phase:** every stateful node advances its state by one timestep, using the input
      values from the output phase.
+6. **The output phase never mutates node state.** Outputs are a pure function of
+   (state, inputs): computing them twice in one step gives identical results. All state
+   changes (integrals, previous values, filter memory) happen in the update phase.
+
+Guiding principle: **semantically equivalent models must produce identical results.** Adding
+a node that does not change a signal's meaning (or wiring the same graph in a different order)
+must not change the simulation output.
 
 Observers (Viewer, 2D view) read values after the output phase and never write.
 
@@ -42,8 +49,9 @@ to vehicles and breaks as soon as other loop-breaking nodes exist (Delay). Rejec
 
 ### B: Implicit one-step delay on every connection
 Every graph is valid, and order no longer matters. But it adds a hidden delay to every signal,
-so a chain of N nodes lags N steps and dynamics depend on how much wiring there is. Results stop
-matching analytical solutions. Rejected.
+so a chain of N nodes lags N steps and dynamics depend on how much wiring there is. Two
+semantically equivalent graphs (e.g. with and without a pass-through node) give different
+outputs, and results stop matching analytical solutions. Rejected.
 
 ### C: Implicit delay only on loop-closing ("back") edges
 Accepts any graph. But which edge counts as "back" depends on traversal order, so behavior
@@ -65,6 +73,9 @@ Far beyond M1 needs. Rejected.
   Each node type needs a test that pins its declaration.
 - Negative: structural edits require re-validation and a new execution order (consistent with
   FR6.4: structural edits pause or reset).
+- Negative: nodes whose output involves randomness (Noise) cannot advance a random generator
+  while computing outputs; they need a pure formulation. To be resolved in the node-interface
+  design.
 - Later: subgraphs or composite nodes will need their feedthrough derived from their contents.
 
 ## Verification
@@ -74,4 +85,6 @@ Far beyond M1 needs. Rejected.
   PID and Sum.
 - Test: the same loop with a Delay inserted validates.
 - Test: the execution order for a given graph is identical across runs.
+- Test: computing a node's outputs twice in the same step yields identical values.
+- Test: inserting a pass-through node (e.g. Sum with one + input) leaves results unchanged.
 - Test: each node type's feedthrough declaration matches the table in milestone-1.md.
