@@ -38,6 +38,9 @@ Shared vocabulary for VECTOR. Use these terms consistently in docs, code and dis
 | **Signal** | The value flowing along a connection over time. Signals are typed. |
 | **Signal type** | The kind of value on a port: `Scalar` in M1; `Vec3`, `Quaternion` later. |
 | **Parameter** | A user-set node value (e.g. Kp). Changes only when edited, not every step. |
+| **Direct feedthrough** | A node input whose current value affects the node's output in the same step (PID, Sum). Independent of whether the node has state. |
+| **Algebraic loop** | A cycle in which every node has direct feedthrough: an equation, not a computable order. Invalid in VECTOR. |
+| **Delay** | A node that outputs its input from earlier steps; no direct feedthrough, so it breaks loops. |
 | **Validation** | Checking that a graph can run: required inputs connected, types compatible, execution order defined. |
 | **Parameter edit** | Changing a parameter value. Applies live. |
 | **Structural edit** | Adding/removing nodes or changing connections. Pauses or resets the run. |

@@ -20,7 +20,7 @@ not complicated physics. The 6-DOF quadcopter comes in [milestone 2](roadmap.md)
 - Graph validation with understandable error messages
 - Live (real-time) execution of the graph
 - Live parameter tuning
-- The seven node types listed below
+- The eight node types listed below
 - Live signal plots (Viewer node)
 - Simple 2D animated view of the plant
 - Saving and loading graphs to a human-readable file
@@ -53,6 +53,8 @@ Every node type declares:
 - **Input ports:** each one *required*, *optional with a default value*, or *variadic*
   (any number of connections, e.g. Sum and Viewer).
 - **Output ports.**
+- **Direct feedthrough per input:** whether the node's outputs in a step depend on that
+  input's value in the same step.
 - **Parameters:** user-set values that change only when edited. Every parameter has a valid
   default, so a new node can run as soon as its required inputs are connected.
 
@@ -74,16 +76,34 @@ The editor and the validator both rely on this declaration.
 | **Noise** | `signal` (req) | `signal` | standard deviation, seed | Simulates a messy sensor |
 | **Low-pass** | `signal` (req) | `signal` | cutoff / time constant | Smooths a signal |
 | **Sum** | `inputs` (variadic, each with sign + or −) | `sum` | signs | Combines signals, e.g. injecting a disturbance |
+| **Delay** | `signal` (req) | `signal` | delay in steps (≥ 1), initial value | Outputs its input from earlier steps; breaks algebraic loops, models sampling delay |
 | **Viewer** | `signals` (variadic) | none | time window, labels | Plots signals live |
 
 Exact port names, units and parameter ranges are refined during design; the roles above are
 the requirement.
 
+Direct feedthrough of the M1 nodes (FR2):
+
+| Node | Direct feedthrough | Stateful |
+|---|---|---|
+| Source | n/a (no inputs) | yes (time-dependent modes) |
+| PID | yes, all inputs | yes (integral, previous error) |
+| Plant | **no** | yes |
+| Noise | yes | yes (random generator) |
+| Low-pass | yes | yes |
+| Sum | yes | no |
+| Delay | **no** | yes |
+| Viewer | n/a (no outputs) | records history |
+
 ### FR5: Validation
 
 - FR5.1 A graph runs only if it is valid: every required input is connected, all connections
   are type-compatible, and the execution order is well defined.
-- FR5.2 Feedback loops through the plant are valid (that is the point of a controller).
+- FR5.2 A feedback loop is valid if it passes through at least one input without direct
+  feedthrough (e.g. a Plant or Delay). A loop in which every node has direct feedthrough is
+  an **algebraic loop** and makes the graph invalid.
+- FR5.2a The validity rule depends only on what each node declares about itself, never on
+  specific node types.
 - FR5.3 An invalid graph shows *why* it is invalid, pointing at the offending node or port.
 
 ### FR6: Live execution
@@ -145,8 +165,7 @@ Milestone 1 is complete when all nine steps work:
 Product requirements that raise design questions. Each is a candidate ADR. **None is decided.**
 
 1. **Feedback cycles.** With the plant inside the graph, control loops are cycles. How is
-   execution order defined? (A common rule: stateful nodes output their current state before
-   taking new input.)
+   execution order defined? *Proposed in [ADR 0001](../adr/0001-execution-order-and-feedback-loops.md).*
 2. **Signal typing.** How are port types represented and checked, so that `Vec3` and
    `Quaternion` can be added in M2 without reworking the engine?
 3. **Edit operations.** How are graph edits expressed so that validation, live/structural edit
