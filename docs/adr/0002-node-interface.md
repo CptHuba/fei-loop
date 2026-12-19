@@ -135,9 +135,13 @@ hidden value. An unconnected *single* input would need a default value; a *colle
 inputs with zero wires does not, because the empty case has a natural meaning (an empty sum
 is 0). Nothing is invented for a missing wire.
 
-Rejected: `ZeroOrOne` (an optional single input). Reading it when unconnected needs a
-default value, which is exactly what the 2026-12-19 amendment removed, and no milestone 1
-port needs it. It can return with "optional inputs with default values" on the roadmap.
+Anticipated, not implemented: `ZeroOrOne` (an optional single input, e.g. a PID
+feedforward or a reset input). No milestone 1 port needs it. If added, the node receives the
+absence explicitly (no value for that port) and decides its meaning itself, such as "no
+feedforward term"; the engine still never substitutes a value. Adding it is a new enum
+variant: exhaustive `match`es make the compiler point at every place that must handle it.
+A `{ min, max }` representation was rejected: it admits combinations nothing handles and
+loses that exhaustiveness check.
 
 Follow-ups once accepted: `InputKind` in `src/node.rs`; ADR 0003 check rules (see its
 amendment); milestone-1 FR2 and the Sum row in FR4 (`plus`, `minus`, no parameters); the
