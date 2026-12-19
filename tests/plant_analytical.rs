@@ -5,32 +5,39 @@ use vector::node::StepContext;
 use vector::nodes::plant::{Plant, PlantParams};
 use vector::signal::Signal;
 
-fn final_angle(dt: f64, steps: u64, torque: f64, inertia: f64) -> f64 {
-    let params = PlantParams {
-        inertia,
-        damping: 0.0,
-        initial_angle: 0.0,
-        initial_rate: 0.0,
-    };
-
-    let mut plant = Plant::new(params);
-
+/// Advances the plant `steps` times with a constant torque.
+fn run(plant: &mut Plant, steps: u64, dt: f64, torque: f64) {
     for step_index in 0..steps {
         let ctx = StepContext { step_index, dt };
         plant.update(&[Signal::Scalar(torque)], &ctx);
     }
+}
 
+/// Reads the plant's outputs as (angle, rate) through the public Node interface.
+fn read_outputs(plant: &Plant) -> (f64, f64) {
     let mut outputs = [Signal::Scalar(0.0); 2];
-    plant.compute_outputs(
-        &[Signal::Scalar(torque)],
-        &StepContext {
-            step_index: steps,
-            dt,
-        },
-        &mut outputs,
-    );
+    let ctx = StepContext {
+        step_index: 0,
+        dt: 0.0,
+    };
+    plant.compute_outputs(&[Signal::Scalar(0.0)], &ctx, &mut outputs);
 
     let Signal::Scalar(angle) = outputs[0];
+    let Signal::Scalar(rate) = outputs[1];
+    (angle, rate)
+}
+
+fn final_angle(dt: f64, steps: u64, torque: f64, inertia: f64) -> f64 {
+    let mut plant = Plant::new(PlantParams {
+        inertia,
+        damping: 0.0,
+        initial_angle: 0.0,
+        initial_rate: 0.0,
+    });
+
+    run(&mut plant, steps, dt, torque);
+
+    let (angle, _rate) = read_outputs(&plant);
     angle
 }
 
@@ -77,4 +84,62 @@ fn error_halves_when_dt_halves() {
         (ratio - 2.0).abs() < 0.1,
         "ratio = {ratio}, error_1 = {error_1}, error_2 = {error_2}"
     );
+}
+
+#[test]
+fn damping_decays_rate_exactly_as_discrete_solution() {
+    // No torque, only damping: rate' = -(damping / inertia) * rate.
+    // Each semi-implicit step multiplies the rate by (1 - damping * dt / inertia),
+    // so after n steps: rate_n = rate_0 * (1 - damping * dt / inertia)^n.
+    let inertia = 4.0;
+    let damping = 2.0;
+    let initial_rate = 1.0;
+    let dt = 0.01;
+    let steps = 100;
+
+    let mut plant = Plant::new(PlantParams {
+        inertia,
+        damping,
+        initial_angle: 0.0,
+        initial_rate,
+    });
+
+    run(&mut plant, steps, dt, 0.0);
+    let (_angle, rate) = read_outputs(&plant);
+
+    let expected = initial_rate * (1.0 - damping * dt / inertia).powi(steps as i32);
+
+    // A sign error in the damping term would make the rate grow instead of shrink.
+    assert!(
+        rate > 0.0 && rate < initial_rate,
+        "rate should decay toward 0 without changing sign, got {rate}"
+    );
+    assert!(
+        (rate - expected).abs() < 1e-9,
+        "rate = {rate}, expected = {expected}"
+    );
+}
+
+#[test]
+fn reset_restores_initial_state() {
+    let initial_angle = 0.3;
+    let initial_rate = -0.5;
+
+    let mut plant = Plant::new(PlantParams {
+        inertia: 4.0,
+        damping: 1.0,
+        initial_angle,
+        initial_rate,
+    });
+
+    run(&mut plant, 50, 0.01, 2.0);
+    assert_ne!(
+        read_outputs(&plant),
+        (initial_angle, initial_rate),
+        "the run should have changed the state, otherwise this test proves nothing"
+    );
+
+    plant.reset();
+
+    assert_eq!(read_outputs(&plant), (initial_angle, initial_rate));
 }
