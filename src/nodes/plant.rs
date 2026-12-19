@@ -3,11 +3,6 @@ use crate::signal::{Signal, SignalType};
 
 // A simple plant model that simulates a single degree of freedom rotational system with inertia and damping.
 
-// PORTS:
-const IN_ACTUATOR: usize = 0;
-const OUT_ANGLE: usize = 0;
-const OUT_RATE: usize = 1;
-
 #[derive(Debug)]
 pub struct Plant {
     params: PlantParams,
@@ -29,6 +24,11 @@ struct PlantState {
 }
 
 impl Plant {
+    // PORTS:
+    pub const IN_ACTUATOR: usize = 0;
+    pub const OUT_ANGLE: usize = 0;
+    pub const OUT_RATE: usize = 1;
+
     pub fn new(params: PlantParams) -> Self {
         let state = Self::initial_state(&params);
         Plant { params, state }
@@ -44,12 +44,12 @@ impl Plant {
 
 impl Node for Plant {
     fn compute_outputs(&self, _inputs: &[Signal], _ctx: &StepContext, outputs: &mut [Signal]) {
-        outputs[OUT_ANGLE] = Signal::Scalar(self.state.angle);
-        outputs[OUT_RATE] = Signal::Scalar(self.state.rate);
+        outputs[Self::OUT_ANGLE] = Signal::Scalar(self.state.angle);
+        outputs[Self::OUT_RATE] = Signal::Scalar(self.state.rate);
     }
 
     fn update(&mut self, inputs: &[Signal], ctx: &StepContext) {
-        let Signal::Scalar(torque) = inputs[IN_ACTUATOR];
+        let Signal::Scalar(torque) = inputs[Self::IN_ACTUATOR];
         let acceleration = (torque - self.params.damping * self.state.rate) / self.params.inertia;
         self.state.rate += acceleration * ctx.dt;
         self.state.angle += self.state.rate * ctx.dt;
@@ -93,15 +93,15 @@ mod tests {
         assert_eq!(d.inputs.len(), 1);
         assert_eq!(d.outputs.len(), 2);
 
-        assert_eq!(d.inputs[IN_ACTUATOR].name, "actuator");
-        assert_eq!(d.outputs[OUT_ANGLE].name, "angle");
-        assert_eq!(d.outputs[OUT_RATE].name, "rate");
+        assert_eq!(d.inputs[Plant::IN_ACTUATOR].name, "actuator");
+        assert_eq!(d.outputs[Plant::OUT_ANGLE].name, "angle");
+        assert_eq!(d.outputs[Plant::OUT_RATE].name, "rate");
     }
 
     #[test]
     fn input_is_not_feedthrough() {
         let d = Plant::describe();
 
-        assert!(!d.inputs[IN_ACTUATOR].feedthrough);
+        assert!(!d.inputs[Plant::IN_ACTUATOR].feedthrough);
     }
 }

@@ -1,9 +1,6 @@
 use crate::node::{Node, NodeDescriptor, OutputPort, StepContext};
 use crate::signal::{Signal, SignalType};
 
-// PORTS:
-const OUT_VALUE: usize = 0;
-
 #[derive(Debug)]
 pub struct Source {
     params: SourceParams,
@@ -27,6 +24,9 @@ pub enum SourceParams {
 }
 
 impl Source {
+    // PORTS:
+    pub const OUT_VALUE: usize = 0;
+
     pub fn new(params: SourceParams) -> Self {
         Source { params }
     }
@@ -36,7 +36,7 @@ impl Node for Source {
     fn compute_outputs(&self, _inputs: &[Signal], ctx: &StepContext, outputs: &mut [Signal]) {
         match self.params {
             SourceParams::Constant { value } => {
-                outputs[OUT_VALUE] = Signal::Scalar(value);
+                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
             }
             SourceParams::Step {
                 offset,
@@ -48,7 +48,7 @@ impl Node for Source {
                 } else {
                     offset + amplitude
                 };
-                outputs[OUT_VALUE] = Signal::Scalar(value);
+                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
             }
             SourceParams::Sine {
                 offset,
@@ -58,7 +58,7 @@ impl Node for Source {
                 // No phase, since that would just add clutter to the ui later.
                 let value = offset
                     + amplitude * f64::sin(2.0 * std::f64::consts::PI * frequency_hz * ctx.time());
-                outputs[OUT_VALUE] = Signal::Scalar(value);
+                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
             }
         }
     }
@@ -84,7 +84,7 @@ mod tests {
         let mut outputs = [Signal::Scalar(0.0); 1];
         let ctx = StepContext { step_index, dt };
         source.compute_outputs(&[], &ctx, &mut outputs);
-        let Signal::Scalar(value) = outputs[OUT_VALUE];
+        let Signal::Scalar(value) = outputs[Source::OUT_VALUE];
         value
     }
 
@@ -93,7 +93,7 @@ mod tests {
         let d = Source::describe();
         assert_eq!(d.inputs.len(), 0);
         assert_eq!(d.outputs.len(), 1);
-        assert_eq!(d.outputs[OUT_VALUE].name, "value");
+        assert_eq!(d.outputs[Source::OUT_VALUE].name, "value");
     }
 
     #[test]
