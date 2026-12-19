@@ -1,6 +1,9 @@
 # ✈️ fei-loop
 
 [![CI](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml/badge.svg)](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+[![Rust edition 2024](https://img.shields.io/badge/rust-edition%202024-orange?logo=rust)](https://doc.rust-lang.org/edition-guide/rust-2024/)
+[![Status: early development](https://img.shields.io/badge/status-early%20development-yellow)](#progress)
 
 **A signal-flow workbench for designing and tuning flight controllers, written in Rust.**
 
