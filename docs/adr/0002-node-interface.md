@@ -1,6 +1,6 @@
 # ADR 0002: Node Interface
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-19
 
 ## Problem
