@@ -1,5 +1,7 @@
 # ✈️ fei-loop
 
+[![CI](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml/badge.svg)](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml)
+
 **A signal-flow workbench for designing and tuning flight controllers, written in Rust.**
 
 *fei* (飞, fēi) means *to fly*. The *loop* is the feedback loop at the heart of every flight
