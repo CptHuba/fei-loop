@@ -16,8 +16,9 @@ pub struct NodeDescriptor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputKind {
-    Required,
-    Variadic,
+    One,
+    OneOrMore,
+    ZeroOrMore,
 }
 
 #[derive(Debug)]

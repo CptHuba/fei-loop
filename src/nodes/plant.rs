@@ -65,7 +65,7 @@ impl Node for Plant {
             inputs: &[InputPort {
                 name: "actuator",
                 signal_type: SignalType::Scalar,
-                kind: InputKind::Required,
+                kind: InputKind::One,
                 feedthrough: false,
             }],
             outputs: &[
