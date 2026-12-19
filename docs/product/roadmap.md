@@ -37,3 +37,7 @@ See [milestone-1.md](milestone-1.md).
 - Automatic tuning
 - Graph file format versioning
 - Fixed-wing aircraft
+- Formal verification with Aeneas (Rust → Lean/Rocq models), starting with the validator:
+  the execution order respects every feedthrough edge, and a graph is rejected if and only
+  if it contains a feedthrough cycle. This needs the validator to stay a pure function over
+  plain data.
