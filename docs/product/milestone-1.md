@@ -144,9 +144,9 @@ Direct feedthrough of the M1 nodes (FR2):
 
 Milestone 1 is complete when all nine steps work:
 
-1. **Build.** Open VECTOR. Add Source (step 0 → 10° at t = 1 s), PID, Plant and Viewer. Wire
+1. **Build.** Open fei-loop. Add Source (step 0 → 10° at t = 1 s), PID, Plant and Viewer. Wire
    setpoint → PID, PID command → Plant, Plant angle → PID measurement, and setpoint + angle → Viewer.
-2. **Validate.** Disconnect the PID's measurement. VECTOR explains why the graph is invalid
+2. **Validate.** Disconnect the PID's measurement. fei-loop explains why the graph is invalid
    and refuses to run it.
 3. **Run live.** Reconnect and press Run. The 2D view tilts toward 10°; the Viewer plots
    setpoint vs. angle in real time.

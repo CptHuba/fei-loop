@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Last updated:** 2026-12-19
 
-Shared vocabulary for VECTOR. Use these terms consistently in docs, code and discussion.
+Shared vocabulary for fei-loop. Use these terms consistently in docs, code and discussion.
 
 ## Control and vehicles
 
@@ -39,7 +39,7 @@ Shared vocabulary for VECTOR. Use these terms consistently in docs, code and dis
 | **Signal type** | The kind of value on a port: `Scalar` in M1; `Vec3`, `Quaternion` later. |
 | **Parameter** | A user-set node value (e.g. Kp). Changes only when edited, not every step. |
 | **Direct feedthrough** | A node input whose current value affects the node's output in the same step (PID, Sum). Independent of whether the node has state. |
-| **Algebraic loop** | A cycle in which every node has direct feedthrough: an equation, not a computable order. Invalid in VECTOR. |
+| **Algebraic loop** | A cycle in which every node has direct feedthrough: an equation, not a computable order. Invalid in fei-loop. |
 | **Delay** | A node that outputs its input from earlier steps; no direct feedthrough, so it breaks loops. |
 | **Validation** | Checking that a graph can run: required inputs connected, types compatible, execution order defined. |
 | **Parameter edit** | Changing a parameter value. Applies live. |

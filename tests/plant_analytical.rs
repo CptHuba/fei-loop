@@ -1,9 +1,9 @@
 // Verifies the Plant's integration against analytical solutions
 
-use vector::node::Node;
-use vector::node::StepContext;
-use vector::nodes::plant::{Plant, PlantParams};
-use vector::signal::Signal;
+use fei_loop::node::Node;
+use fei_loop::node::StepContext;
+use fei_loop::nodes::plant::{Plant, PlantParams};
+use fei_loop::signal::Signal;
 
 /// Advances the plant `steps` times with a constant torque.
 fn run(plant: &mut Plant, steps: u64, dt: f64, torque: f64) {

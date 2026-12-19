@@ -3,9 +3,9 @@
 **Status:** Accepted
 **Last updated:** 2026-12-19
 
-## What VECTOR is
+## What fei-loop is
 
-VECTOR is a desktop **signal-flow workbench for designing and tuning flight controllers**.
+fei-loop is a desktop **signal-flow workbench for designing and tuning flight controllers**.
 Controllers and signal processing are built as **node graphs**. A simulated vehicle flies
 under that control, and every signal in the loop can be seen: the setpoint, the vehicle's true
 state, what the sensors measure, what the filters make of it, and what the controller commands.
@@ -21,7 +21,7 @@ The core loop of the product:
 
 ## Why it exists
 
-VECTOR is first a **learning project**. Its author builds it to get better at:
+fei-loop is first a **learning project**. Its author builds it to get better at:
 
 - designing software systems, separating concerns and defining module responsibilities
 - making and documenting architectural decisions

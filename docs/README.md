@@ -1,6 +1,6 @@
-# VECTOR Knowledge Base
+# fei-loop Knowledge Base
 
-The `docs/` directory is the project's knowledge base. It records what VECTOR is meant to be,
+The `docs/` directory is the project's knowledge base. It records what fei-loop is meant to be,
 what has been decided, and why.
 
 ## Layout
