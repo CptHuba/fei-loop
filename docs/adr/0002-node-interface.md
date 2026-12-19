@@ -112,8 +112,8 @@ never substitutes hidden values, and no acceptance-demo step needed it. Optional
 return when a real port needs them. Parameters are unchanged: they always have a valid value;
 features that can be off use a parameter type that includes "off" (e.g. `Option`).
 
-### 2026-12-20: Input kinds by cardinality (Proposed)
-**Status:** Proposed
+### 2026-12-20: Input kinds by cardinality
+**Status:** Accepted
 
 The Sum node needs a sign per input. Storing signs as a parameter list couples a parameter
 to the wiring: the list must stay as long as the number of wires, which the node does not

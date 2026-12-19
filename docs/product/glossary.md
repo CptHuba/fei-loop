@@ -1,7 +1,7 @@
 # Glossary
 
 **Status:** Accepted
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 Shared vocabulary for fei-loop. Use these terms consistently in docs, code and discussion.
 
@@ -33,7 +33,7 @@ Shared vocabulary for fei-loop. Use these terms consistently in docs, code and d
 |---|---|
 | **Graph** | A set of nodes and the connections between them. |
 | **Node** | One processing block (Source, PID, Plant…), an instance of a node type. |
-| **Port** | A named input or output of a node. Inputs are required (one connection) or variadic (one or more); all must be connected. |
+| **Port** | A named input or output of a node. Each input takes exactly one, one or more, or zero or more connections; no value is ever invented for a missing wire. |
 | **Connection / wire** | Links one output port to one input port. |
 | **Signal** | The value flowing along a connection over time. Signals are typed. |
 | **Signal type** | The kind of value on a port: `Scalar` in M1; `Vec3`, `Quaternion` later. |

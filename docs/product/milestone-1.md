@@ -1,7 +1,7 @@
 # Milestone 1: Live Node Editor on a Simple Plant
 
 **Status:** Accepted
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 ## Goal
 
@@ -50,9 +50,11 @@ not complicated physics. The 6-DOF quadcopter comes in [milestone 2](roadmap.md)
 
 Every node type declares:
 
-- **Input ports:** each one *required* (exactly one connection) or *variadic* (one or more
-  connections, e.g. Sum and Viewer). **Every input must be connected**: everything flowing
-  into a node is a visible wire, and the engine never substitutes hidden values.
+- **Input ports:** each declares how many connections it takes: *one* (exactly one),
+  *one or more* (e.g. Viewer), or *zero or more* (e.g. Sum's `minus`). Inputs that need a
+  connection must be connected: everything flowing into a node is a visible wire, and the
+  engine never substitutes hidden values. A port with zero wires reads as an empty
+  collection, never as an invented value (see ADR 0002, amendment 2026-12-20).
 - **Output ports.**
 - **Direct feedthrough per input:** whether the node's outputs in a step depend on that
   input's value in the same step.
@@ -74,13 +76,13 @@ The editor and the validator both rely on this declaration.
 | Node | Inputs | Outputs | Parameters | Purpose |
 |---|---|---|---|---|
 | **Source** | none | `value` | mode (constant / step / sine), amplitude, offset, step time, frequency | Produces setpoints and test signals |
-| **PID** | `setpoint` (req), `measurement` (req) | `command`, `error` | Kp, Ki, Kd, output limits (default: none) | Closed-loop control |
-| **Plant** | `actuator` (req) | `angle`, `rate` | inertia, damping, initial state | Single-axis rotational vehicle: torque in, motion out |
-| **Noise** | `signal` (req) | `signal` | standard deviation, seed | Simulates a messy sensor |
-| **Low-pass** | `signal` (req) | `signal` | cutoff / time constant | Smooths a signal |
-| **Sum** | `inputs` (variadic, ≥ 1, each with sign + or −) | `sum` | signs | Combines signals, e.g. injecting a disturbance |
-| **Delay** | `signal` (req) | `signal` | delay in steps (≥ 1), initial value | Outputs its input from earlier steps; breaks algebraic loops, models sampling delay |
-| **Viewer** | `signals` (variadic, ≥ 1) | none | time window, labels | Plots signals live |
+| **PID** | `setpoint` (one), `measurement` (one) | `command`, `error` | Kp, Ki, Kd, output limits (default: none) | Closed-loop control |
+| **Plant** | `actuator` (one) | `angle`, `rate` | inertia, damping, initial state | Single-axis rotational vehicle: torque in, motion out |
+| **Noise** | `signal` (one) | `signal` | standard deviation, seed | Simulates a messy sensor |
+| **Low-pass** | `signal` (one) | `signal` | cutoff / time constant | Smooths a signal |
+| **Sum** | `plus` (one or more), `minus` (zero or more) | `sum` | none | Adds the `plus` wires and subtracts the `minus` wires, e.g. injecting a disturbance |
+| **Delay** | `signal` (one) | `signal` | delay in steps (≥ 1), initial value | Outputs its input from earlier steps; breaks algebraic loops, models sampling delay |
+| **Viewer** | `signals` (one or more) | none | time window, labels | Plots signals live |
 
 Exact port names, units and parameter ranges are refined during design; the roles above are
 the requirement.

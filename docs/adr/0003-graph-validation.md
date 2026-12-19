@@ -103,8 +103,8 @@ an error.
 
 ## Amendments
 
-### 2026-12-20: Checks for input kinds by cardinality (Proposed)
-**Status:** Proposed
+### 2026-12-20: Checks for input kinds by cardinality
+**Status:** Accepted
 
 Follows the ADR 0002 amendment of the same date (`One`, `OneOrMore`, `ZeroOrMore`).
 Decision 4 becomes:
