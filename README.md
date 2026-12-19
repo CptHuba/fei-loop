@@ -77,7 +77,7 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 
 **Platforms**
 - [x] Linux
-- [ ] Windows (best-effort, built in CI)
+- [x] Windows (best-effort, built and tested in CI)
 
 ## Building
 
