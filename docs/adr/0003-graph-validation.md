@@ -1,6 +1,6 @@
 # ADR 0003: Graph Validation
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-19
 
 ## Problem

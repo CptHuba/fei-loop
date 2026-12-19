@@ -27,4 +27,4 @@ Candidate topics are listed in
 |---|---|---|
 | [0001](0001-execution-order-and-feedback-loops.md) | Execution order and feedback loops | Accepted |
 | [0002](0002-node-interface.md) | Node interface | Accepted |
-| [0003](0003-graph-validation.md) | Graph validation | Proposed |
+| [0003](0003-graph-validation.md) | Graph validation | Accepted |
