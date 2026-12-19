@@ -102,6 +102,16 @@ starts from `reset`. This also keeps node internals out of the file format.
   storage, serialization (type names derived, e.g. via `serde`), cloning and the editor's
   node menu. Its methods forward to the wrapped struct.
 
+## Amendments
+
+### 2026-12-19: No optional inputs in milestone 1
+Input ports are *required* (one connection) or *variadic* (one or more connections);
+the *optional with default* kind is removed, together with the PID `feedforward` input that
+was its only user. Reasons: everything flowing into a node stays a visible wire, the engine
+never substitutes hidden values, and no acceptance-demo step needed it. Optional inputs can
+return when a real port needs them. Parameters are unchanged: they always have a valid value;
+features that can be off use a parameter type that includes "off" (e.g. `Option`).
+
 ## Alternatives considered
 
 ### A: Enum only, no trait

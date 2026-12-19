@@ -33,7 +33,7 @@ Shared vocabulary for VECTOR. Use these terms consistently in docs, code and dis
 |---|---|
 | **Graph** | A set of nodes and the connections between them. |
 | **Node** | One processing block (Source, PID, Plant…), an instance of a node type. |
-| **Port** | A named input or output of a node. Inputs are required, optional, or variadic. |
+| **Port** | A named input or output of a node. Inputs are required (one connection) or variadic (one or more); all must be connected. |
 | **Connection / wire** | Links one output port to one input port. |
 | **Signal** | The value flowing along a connection over time. Signals are typed. |
 | **Signal type** | The kind of value on a port: `Scalar` in M1; `Vec3`, `Quaternion` later. |

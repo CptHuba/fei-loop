@@ -28,6 +28,7 @@ See [milestone-1.md](milestone-1.md).
 ## Later ambitions (unordered)
 
 - Editor conveniences: undo/redo, copy/paste, themes
+- Optional inputs with default values (e.g. PID feedforward), if a real port needs them
 - Structural edits applied while the simulation keeps running
 - Primitive nodes (Gain, Integrator, Derivative), to build a PID by hand and compare
 - Batch runs faster than real time, step-response metrics (overshoot, settling time)

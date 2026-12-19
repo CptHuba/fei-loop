@@ -50,13 +50,16 @@ not complicated physics. The 6-DOF quadcopter comes in [milestone 2](roadmap.md)
 
 Every node type declares:
 
-- **Input ports:** each one *required*, *optional with a default value*, or *variadic*
-  (any number of connections, e.g. Sum and Viewer).
+- **Input ports:** each one *required* (exactly one connection) or *variadic* (one or more
+  connections, e.g. Sum and Viewer). **Every input must be connected**: everything flowing
+  into a node is a visible wire, and the engine never substitutes hidden values.
 - **Output ports.**
 - **Direct feedthrough per input:** whether the node's outputs in a step depend on that
   input's value in the same step.
-- **Parameters:** user-set values that change only when edited. Every parameter has a valid
-  default, so a new node can run as soon as its required inputs are connected.
+- **Parameters:** user-set values that change only when edited. Every parameter always has a
+  valid value (its default until edited), so a new node can run as soon as its inputs are
+  connected. A feature that can be switched off is a parameter whose type includes "off"
+  (e.g. PID output limits: none by default).
 
 The editor and the validator both rely on this declaration.
 
@@ -71,13 +74,13 @@ The editor and the validator both rely on this declaration.
 | Node | Inputs | Outputs | Parameters | Purpose |
 |---|---|---|---|---|
 | **Source** | none | `value` | mode (constant / step / sine), amplitude, offset, step time, frequency | Produces setpoints and test signals |
-| **PID** | `setpoint` (req), `measurement` (req), `feedforward` (opt, default 0) | `command`, `error` | Kp, Ki, Kd, output limits | Closed-loop control |
+| **PID** | `setpoint` (req), `measurement` (req) | `command`, `error` | Kp, Ki, Kd, output limits (default: none) | Closed-loop control |
 | **Plant** | `actuator` (req) | `angle`, `rate` | inertia, damping, initial state | Single-axis rotational vehicle: torque in, motion out |
 | **Noise** | `signal` (req) | `signal` | standard deviation, seed | Simulates a messy sensor |
 | **Low-pass** | `signal` (req) | `signal` | cutoff / time constant | Smooths a signal |
-| **Sum** | `inputs` (variadic, each with sign + or −) | `sum` | signs | Combines signals, e.g. injecting a disturbance |
+| **Sum** | `inputs` (variadic, ≥ 1, each with sign + or −) | `sum` | signs | Combines signals, e.g. injecting a disturbance |
 | **Delay** | `signal` (req) | `signal` | delay in steps (≥ 1), initial value | Outputs its input from earlier steps; breaks algebraic loops, models sampling delay |
-| **Viewer** | `signals` (variadic) | none | time window, labels | Plots signals live |
+| **Viewer** | `signals` (variadic, ≥ 1) | none | time window, labels | Plots signals live |
 
 Exact port names, units and parameter ranges are refined during design; the roles above are
 the requirement.
@@ -97,8 +100,8 @@ Direct feedthrough of the M1 nodes (FR2):
 
 ### FR5: Validation
 
-- FR5.1 A graph runs only if it is valid: every required input is connected, all connections
-  are type-compatible, and the execution order is well defined.
+- FR5.1 A graph runs only if it is valid: every input is connected (variadic: at least
+  once), all connections are type-compatible, and the execution order is well defined.
 - FR5.2 A feedback loop is valid if it passes through at least one input without direct
   feedthrough (e.g. a Plant or Delay). A loop in which every node has direct feedthrough is
   an **algebraic loop** and makes the graph invalid.
