@@ -73,7 +73,19 @@ layout:
 **Runtime state is not saved.** A file describes the model, not a moment in a run; every run
 starts from `reset`. This also keeps node internals out of the file format.
 
-### 6. Creation and loading
+### 6. Node identity
+
+- **The graph model assigns node ids**, not the editor: the loader and headless tests create
+  nodes too (quality goal 2).
+- Ids come from a **monotonic counter** owned by the graph (`next_id`, only ever increasing).
+- Properties: unique within a graph; stable for the node's lifetime (never derived from content,
+  so parameter edits keep connections valid); **never reused** after deletion (no stale
+  reference can silently point at a new node); deterministic (same edits → same ids).
+- On load, `next_id` is set past the highest id in the file.
+- Copy/paste (later) assigns fresh ids and remaps connections inside the pasted set.
+- Represented as a newtype (e.g. `NodeId(u64)`) so ids cannot be mixed up with other integers.
+
+### 7. Creation and loading
 
 - **Editor:** creates a node from its type with the defaults from `describe`.
 - **Loader:** creates a node from its type name and saved parameters, then validates against
@@ -81,7 +93,7 @@ starts from `reset`. This also keeps node internals out of the file format.
   nonexistent port) **refuses the whole file** with a precise message (type/parameter name,
   node id). Never a partial load.
 
-### 7. Representation in Rust: trait + enum (hybrid)
+### 8. Representation in Rust: trait + enum (hybrid)
 
 - A **`Node` trait** defines the operations above: the interface contract, checked by the
   compiler at every `impl`.
@@ -114,6 +126,11 @@ purity of the output phase. Rejected.
 Pure and valid, but needs a specialized mixing function. Rejected in favor of keeping the next
 sample as ordinary state, which needs no new concept.
 
+### Content hashes or random UUIDs as node ids
+Content hashes collide for identical nodes and change when parameters change, breaking
+connections. Random UUIDs are unique but non-deterministic, so ids, ordering and test output
+differ between runs. Both rejected in favor of a graph-owned counter.
+
 ### Saving runtime state; storing connections on nodes
 Runtime state would couple the file format to node internals and conflate model with run
 snapshot. Connections on nodes would duplicate each wire at both ends and couple nodes to
@@ -141,4 +158,6 @@ wiring. Both rejected.
   parameter triggers pause/reset.
 - Test: save → load round-trip reproduces graph, parameters and layout; loading never needs UI.
 - Test: a file with an unknown node type fails to load with an error naming type and node id.
+- Test: deleting a node and adding a new one never reuses the deleted id; loading a file
+  continues ids past the highest saved id.
 - Test: Noise with the same seed produces the same sequence after reset.
