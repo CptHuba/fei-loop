@@ -5,6 +5,7 @@ use crate::node::{Node, NodeDescriptor, StepContext};
 use crate::signal::Signal;
 
 /// A wrapper around all node types, to conveniently store in contiguous memory
+#[derive(Debug)]
 pub enum AnyNode {
     Plant(plant::Plant),
     Source(source::Source),

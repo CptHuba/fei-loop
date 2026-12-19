@@ -1,11 +1,13 @@
 // Runs Source -> Plant through the engine and checks the result against the
 // semi-implicit Euler solution.
 
-use fei_loop::engine::{Connection, Engine};
+use fei_loop::engine::Engine;
+use fei_loop::graph::{Connection, Graph};
 use fei_loop::nodes::AnyNode;
 use fei_loop::nodes::plant::{Plant, PlantParams};
 use fei_loop::nodes::source::{Source, SourceParams};
 use fei_loop::signal::Signal;
+use fei_loop::validator;
 
 const TORQUE: f64 = 2.0;
 const INERTIA: f64 = 4.0;
@@ -23,6 +25,13 @@ fn plant() -> AnyNode {
         initial_angle: 0.0,
         initial_rate: 0.0,
     }))
+}
+
+fn build_engine(nodes: Vec<AnyNode>, connections: Vec<Connection>) -> Engine {
+    let graph = Graph { nodes, connections };
+    let verified_graph = validator::validate(graph);
+
+    Engine::new(verified_graph.expect("graph should be valid"), DT)
 }
 
 /// Angle after `STEPS` calls to `step()`, as read through `Engine::output`.
@@ -55,7 +64,7 @@ fn source_drives_plant_like_semi_implicit_euler() {
         to_input: 0,
     }];
 
-    let mut engine = Engine::new(nodes, &connections, DT);
+    let mut engine = build_engine(nodes, connections);
 
     for _ in 0..STEPS {
         engine.step();
@@ -78,7 +87,7 @@ fn node_order_in_vec_does_not_matter() {
         to_input: 0,
     }];
 
-    let mut engine = Engine::new(nodes, &connections, DT);
+    let mut engine = build_engine(nodes, connections);
 
     for _ in 0..STEPS {
         engine.step();

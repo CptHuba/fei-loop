@@ -8,11 +8,13 @@ const IN_ACTUATOR: usize = 0;
 const OUT_ANGLE: usize = 0;
 const OUT_RATE: usize = 1;
 
+#[derive(Debug)]
 pub struct Plant {
     params: PlantParams,
     state: PlantState,
 }
 
+#[derive(Debug)]
 pub struct PlantParams {
     pub inertia: f64,
     pub damping: f64,
@@ -20,6 +22,7 @@ pub struct PlantParams {
     pub initial_rate: f64,
 }
 
+#[derive(Debug)]
 struct PlantState {
     angle: f64,
     rate: f64,

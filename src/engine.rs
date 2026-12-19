@@ -6,15 +6,7 @@
 use crate::node::StepContext;
 use crate::nodes::AnyNode;
 use crate::signal::Signal;
-
-/// Wires an output port of one node to an input port of another.
-/// Nodes are referred to by their index in the engine's node list.
-pub struct Connection {
-    pub from_node: usize,
-    pub from_output: usize,
-    pub to_node: usize,
-    pub to_input: usize,
-}
+use crate::validator::VerifiedGraph;
 
 pub struct Engine {
     /// All nodes in the graph. Everything else refers to them by index.
@@ -34,12 +26,14 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Expects a valid graph: every input connected and no algebraic loops.
-    /// Nothing checks this yet, the validator will.
-    pub fn new(nodes: Vec<AnyNode>, connections: &[Connection], dt: f64) -> Self {
-        let mut output_offsets = Vec::with_capacity(nodes.len() + 1);
+    /// Takes a verified graph, validity is guaranteed by the validator (checks are added in
+    /// later slices).
+    pub fn new(verified_graph: VerifiedGraph, dt: f64) -> Self {
+        let (graph, order) = verified_graph.into_parts();
+
+        let mut output_offsets = Vec::with_capacity(graph.nodes.len() + 1);
         let mut total_outputs = 0;
-        for node in &nodes {
+        for node in &graph.nodes {
             output_offsets.push(total_outputs);
             total_outputs += node.describe().outputs.len();
         }
@@ -48,21 +42,19 @@ impl Engine {
         let signals = vec![Signal::Scalar(0.0); total_outputs];
 
         // Unconnected inputs keep 0 and read signals[0].
-        let mut input_sources: Vec<Vec<usize>> = nodes
+        let mut input_sources: Vec<Vec<usize>> = graph
+            .nodes
             .iter()
             .map(|node| vec![0; node.describe().inputs.len()])
             .collect();
 
-        for conn in connections {
+        for conn in &graph.connections {
             input_sources[conn.to_node][conn.to_input] =
                 output_offsets[conn.from_node] + conn.from_output;
         }
 
-        // Temporary evaluation order the validator will compute the real topological order later
-        let order = (0..nodes.len()).collect();
-
         Engine {
-            nodes,
+            nodes: graph.nodes,
             signals,
             output_offsets,
             input_sources,

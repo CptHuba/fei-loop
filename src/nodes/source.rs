@@ -4,10 +4,12 @@ use crate::signal::{Signal, SignalType};
 // PORTS:
 const OUT_VALUE: usize = 0;
 
+#[derive(Debug)]
 pub struct Source {
     params: SourceParams,
 }
 
+#[derive(Debug)]
 pub enum SourceParams {
     Constant {
         value: f64,
