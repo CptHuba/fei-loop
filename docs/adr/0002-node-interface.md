@@ -147,8 +147,8 @@ Follow-ups once accepted: `InputKind` in `src/node.rs`; ADR 0003 check rules (se
 amendment); milestone-1 FR2 and the Sum row in FR4 (`plus`, `minus`, no parameters); the
 glossary entry for Port.
 
-### 2026-12-20: Inputs and Outputs view types (Proposed)
-**Status:** Proposed
+### 2026-12-20: Inputs and Outputs view types
+**Status:** Accepted
 
 `compute_outputs` and `update` receive inputs as a flat `&[Signal]` with one value per
 port. With `OneOrMore` and `ZeroOrMore` ports, one port can carry several values, so a
