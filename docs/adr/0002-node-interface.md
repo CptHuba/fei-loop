@@ -147,6 +147,48 @@ Follow-ups once accepted: `InputKind` in `src/node.rs`; ADR 0003 check rules (se
 amendment); milestone-1 FR2 and the Sum row in FR4 (`plus`, `minus`, no parameters); the
 glossary entry for Port.
 
+### 2026-12-20: Inputs and Outputs view types (Proposed)
+**Status:** Proposed
+
+`compute_outputs` and `update` receive inputs as a flat `&[Signal]` with one value per
+port. With `OneOrMore` and `ZeroOrMore` ports, one port can carry several values, so a
+position no longer identifies a port: given `[5, 3, 2]`, Sum cannot tell which values came in
+on `plus` and which on `minus`. Only the engine knows the grouping, because only it sees the
+connections.
+
+Decision:
+
+- **`Inputs<'a>`**: a read-only view the engine builds for one node. Internally a flat slice
+  of values plus the start index of each port, with the total at the end (the same layout as
+  the engine's `output_offsets`). Methods:
+  - `port(i) -> &[Signal]`: all values on port `i`, in connection order.
+  - `one(i) -> Signal`: the value of a `One` port. Validation guarantees exactly one value.
+- **`Outputs<'a>`**: a write view over the node's output region. Method `set(i, Signal)`.
+- The trait becomes `compute_outputs(&self, &Inputs, &StepContext, &mut Outputs)` and
+  `update(&mut self, &Inputs, &StepContext)`.
+- Nodes never see the layout behind either type.
+
+Example: Sum with `plus` wires 5 and 3 and a `minus` wire 2 gets values `[5, 3, 2]` and port
+starts `[0, 2, 3]`; `port(PLUS)` is `[5, 3]`, `port(MINUS)` is `[2]`.
+
+Alternatives:
+
+- *Flat `&[Signal]`* (current): cannot express several values per port. Rejected.
+- *`&[&[Signal]]`* (a slice per port): simple, but the engine builds a list of slices per
+  node every step, and every node sees the nested layout. Rejected in favor of a view type.
+- *Keep `&mut [Signal]` for outputs:* each output port always has exactly one value, so a
+  slice suffices. Rejected for symmetry with `Inputs` and to leave room for checked writes:
+  `set` can verify the signal type against the descriptor (useful once `Vec3` and
+  `Quaternion` exist in milestone 2).
+
+Consequences:
+
+- Both types borrow the engine's buffers, so they carry a lifetime parameter.
+- Every node's `compute_outputs` and `update` change signature (mechanical for Plant and
+  Source).
+- The engine keeps, per node, the signal indices of every wire grouped by port, and builds
+  `Inputs` from them. ADR 0003's "several input slots per port" consequence is resolved here.
+
 ## Alternatives considered
 
 ### A: Enum only, no trait
