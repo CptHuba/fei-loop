@@ -112,6 +112,37 @@ never substitutes hidden values, and no acceptance-demo step needed it. Optional
 return when a real port needs them. Parameters are unchanged: they always have a valid value;
 features that can be off use a parameter type that includes "off" (e.g. `Option`).
 
+### 2026-12-20: Input kinds by cardinality (Proposed)
+**Status:** Proposed
+
+The Sum node needs a sign per input. Storing signs as a parameter list couples a parameter
+to the wiring: the list must stay as long as the number of wires, which the node does not
+control. Instead Sum gets two ports, `plus` and `minus`, and the sign is the port a wire goes
+into. An adding-only Sum has no wires on `minus`, which the 2026-12-19 amendment forbids.
+
+Decision: input kinds are named by how many connections they take:
+
+| Kind | Connections | Example |
+|---|---|---|
+| `One` | exactly 1 | Plant `actuator`, PID `measurement` |
+| `OneOrMore` | 1 or more | Sum `plus`, Viewer `signals` |
+| `ZeroOrMore` | 0 or more | Sum `minus` |
+
+`One` replaces `Required`, `OneOrMore` replaces `Variadic`.
+
+This keeps the reason for the 2026-12-19 amendment intact: the engine never substitutes a
+hidden value. An unconnected *single* input would need a default value; a *collection* of
+inputs with zero wires does not, because the empty case has a natural meaning (an empty sum
+is 0). Nothing is invented for a missing wire.
+
+Rejected: `ZeroOrOne` (an optional single input). Reading it when unconnected needs a
+default value, which is exactly what the 2026-12-19 amendment removed, and no milestone 1
+port needs it. It can return with "optional inputs with default values" on the roadmap.
+
+Follow-ups once accepted: `InputKind` in `src/node.rs`; ADR 0003 check rules (see its
+amendment); milestone-1 FR2 and the Sum row in FR4 (`plus`, `minus`, no parameters); the
+glossary entry for Port.
+
 ## Alternatives considered
 
 ### A: Enum only, no trait

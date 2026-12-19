@@ -101,6 +101,25 @@ as several errors):
 The common path (a valid graph) stays simple; the more complex algorithm only runs to report
 an error.
 
+## Amendments
+
+### 2026-12-20: Checks for input kinds by cardinality (Proposed)
+**Status:** Proposed
+
+Follows the ADR 0002 amendment of the same date (`One`, `OneOrMore`, `ZeroOrMore`).
+Decision 4 becomes:
+
+- `UnconnectedInput`: a `One` or `OneOrMore` input with zero connections. A `ZeroOrMore`
+  input is never unconnected.
+- `MultipleConnections`: a `One` input with more than one connection.
+- A connection whose destination port exists counts as a wire into that port for both
+  checks, even if its source is dangling. Rule behind it: report an error only if it would
+  still be true after the other errors are fixed. A dangling wire as the only wire into an
+  input gives just `DanglingReference`; a dangling wire next to a valid one into a `One`
+  input gives `DanglingReference` and `MultipleConnections`.
+- Error order: all `DanglingReference` errors first (in connection order), then port errors
+  by node index, then input index. Connection lists inside `MultipleConnections` ascend.
+
 ## Alternatives considered
 
 ### A: A validity flag checked before running
