@@ -1,0 +1,116 @@
+# ✈️ fei-loop
+
+**A signal-flow workbench for designing and tuning flight controllers, written in Rust.**
+
+*fei* (飞, fēi) means *to fly*. The *loop* is the feedback loop at the heart of every flight
+controller: sense → control → actuate → sense again.
+
+> **Status: early development.** The architecture is decided and the first building blocks
+> exist, but there is no runnable application yet. See [Progress](#progress).
+
+## What it is
+
+In fei-loop, controllers are built as **node graphs**. You wire a setpoint, a PID controller,
+filters and a simulated vehicle together, run the graph live, tune parameters while it
+runs, and see every signal: the setpoint, what the vehicle really does, what its sensors
+report, and what the filters make of it.
+
+```
+ setpoint ──▶ controller ──▶ actuators ──▶ vehicle physics ──┐
+                 ▲                                           │
+                 └──── filters / estimation ◀── sensors ◀────┘
+                         (every signal observable)
+```
+
+## Why it exists
+
+fei-loop is a **learning project**. I'm building it to get better at:
+
+- designing software systems: separation of concerns, module responsibilities, dependency
+  direction
+- making and documenting architectural decisions
+- writing idiomatic, well-tested Rust
+- flight control: PID tuning, filtering, rigid-body dynamics, quaternions
+
+So the priorities are clarity, correctness and learning over feature count. Results are
+checked against analytical solutions, and the simulation is deterministic.
+
+## Roadmap
+
+| Milestone | Focus |
+|---|---|
+| **1: Live node editor** (current) | Node editor, graph engine and live plots on a simple single-axis plant that can be verified by hand |
+| **2: Quadcopter** | Full 6-DOF rigid-body quadcopter with quaternion attitude and a 3D view |
+| **3: Sensors and estimation** | Realistic IMU models; complementary and Kalman filters |
+
+Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed in
+[docs/product/roadmap.md](docs/product/roadmap.md). They are ambitions, not commitments.
+
+## Progress
+
+Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
+
+**Design**
+- [x] Product vision and milestone 1 scope
+- [x] [ADR 0001](docs/adr/0001-execution-order-and-feedback-loops.md): execution order and feedback loops
+- [x] [ADR 0002](docs/adr/0002-node-interface.md): node interface
+
+**Core (headless)**
+- [x] Signal types, step context and `Node` trait with port descriptors
+- [x] Plant node (single-axis rotation), verified against analytical solutions
+- [ ] Remaining nodes: Source, PID, Noise, Low-pass, Sum, Delay, Viewer
+- [ ] Graph model: nodes, connections, node ids
+- [ ] Validator: connections, signal types, algebraic loops
+- [ ] Engine: two-phase stepping
+- [ ] Parameters: descriptors and live edits
+- [ ] Save and load graphs
+
+**Application**
+- [ ] Live real-time driver
+- [ ] Node editor
+- [ ] Live signal plots and 2D plant view
+
+**Platforms**
+- [x] Linux
+- [ ] Windows (best-effort, built in CI)
+
+## Building
+
+Requires a recent stable Rust toolchain (edition 2024).
+
+```sh
+cargo build                     # build
+cargo test                      # run all tests
+cargo fmt --check               # check formatting
+cargo clippy --all-targets -- -D warnings   # lints
+```
+
+CI runs these checks on every push and pull request.
+
+## Documentation
+
+The [`docs/`](docs/README.md) directory is the project's knowledge base:
+
+- [Product vision](docs/product/vision.md): purpose, goals, non-goals, quality goals
+- [Milestone 1](docs/product/milestone-1.md): requirements and acceptance demo
+- [Glossary](docs/product/glossary.md): control and simulation vocabulary
+- [Architecture Decision Records](docs/adr/README.md): what was decided, why, and what was rejected
+
+## How this project is built
+
+fei-loop is developed with an AI mentor (Claude) as a guidance tool, not as a code
+generator.
+
+Design decisions are mine, made through discussion with an AI mentor that challenges
+assumptions, proposes alternatives and explains trade-offs. I write the code; the AI reviews
+it, drafts documentation from our decisions, and occasionally writes small parts (such as
+tests) on explicit request.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
