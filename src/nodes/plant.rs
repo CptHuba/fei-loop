@@ -1,5 +1,12 @@
-use crate::node::{Node, StepContext};
-use crate::signal::Signal;
+use crate::node::{InputKind, InputPort, Node, NodeDescriptor, OutputPort, StepContext};
+use crate::signal::{Signal, SignalType};
+
+// A simple plant model that simulates a single degree of freedom rotational system with inertia and damping.
+
+// PORTS:
+const IN_ACTUATOR: usize = 0;
+const OUT_ANGLE: usize = 0;
+const OUT_RATE: usize = 1;
 
 pub struct Plant {
     params: PlantParams,
@@ -34,12 +41,12 @@ impl Plant {
 
 impl Node for Plant {
     fn compute_outputs(&self, _inputs: &[Signal], _ctx: &StepContext, outputs: &mut [Signal]) {
-        outputs[0] = Signal::Scalar(self.state.angle);
-        outputs[1] = Signal::Scalar(self.state.rate);
+        outputs[OUT_ANGLE] = Signal::Scalar(self.state.angle);
+        outputs[OUT_RATE] = Signal::Scalar(self.state.rate);
     }
 
     fn update(&mut self, inputs: &[Signal], ctx: &StepContext) {
-        let Signal::Scalar(torque) = inputs[0];
+        let Signal::Scalar(torque) = inputs[IN_ACTUATOR];
         let acceleration = (torque - self.params.damping * self.state.rate) / self.params.inertia;
         self.state.rate += acceleration * ctx.dt;
         self.state.angle += self.state.rate * ctx.dt;
@@ -47,5 +54,51 @@ impl Node for Plant {
 
     fn reset(&mut self) {
         self.state = Self::initial_state(&self.params);
+    }
+
+    fn describe() -> NodeDescriptor {
+        NodeDescriptor {
+            type_name: "Plant",
+            inputs: &[InputPort {
+                name: "actuator",
+                signal_type: SignalType::Scalar,
+                kind: InputKind::Required,
+                feedthrough: false,
+            }],
+            outputs: &[
+                OutputPort {
+                    name: "angle",
+                    signal_type: SignalType::Scalar,
+                },
+                OutputPort {
+                    name: "rate",
+                    signal_type: SignalType::Scalar,
+                },
+            ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn port_constants_match_descriptor() {
+        let d = Plant::describe();
+
+        assert_eq!(d.inputs.len(), 1);
+        assert_eq!(d.outputs.len(), 2);
+
+        assert_eq!(d.inputs[IN_ACTUATOR].name, "actuator");
+        assert_eq!(d.outputs[OUT_ANGLE].name, "angle");
+        assert_eq!(d.outputs[OUT_RATE].name, "rate");
+    }
+
+    #[test]
+    fn input_is_not_feedthrough() {
+        let d = Plant::describe();
+
+        assert!(!d.inputs[IN_ACTUATOR].feedthrough);
     }
 }
