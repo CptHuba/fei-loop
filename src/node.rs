@@ -2,8 +2,8 @@ use crate::signal::{Signal, SignalType};
 
 pub trait Node {
     fn compute_outputs(&self, inputs: &[Signal], ctx: &StepContext, outputs: &mut [Signal]);
-    fn update(&mut self, inputs: &[Signal], ctx: &StepContext);
-    fn reset(&mut self);
+    fn update(&mut self, _inputs: &[Signal], _ctx: &StepContext) {}
+    fn reset(&mut self) {}
     fn describe() -> NodeDescriptor;
 }
 

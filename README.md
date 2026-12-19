@@ -63,7 +63,8 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 **Core (headless)**
 - [x] Signal types, step context and `Node` trait with port descriptors
 - [x] Plant node (single-axis rotation), verified against analytical solutions
-- [ ] Remaining nodes: Source, PID, Noise, Low-pass, Sum, Delay, Viewer
+- [x] Source node (constant, step, sine)
+- [ ] Remaining nodes: PID, Noise, Low-pass, Sum, Delay, Viewer
 - [ ] Graph model: nodes, connections, node ids
 - [ ] Validator: connections, signal types, algebraic loops
 - [ ] Engine: two-phase stepping
