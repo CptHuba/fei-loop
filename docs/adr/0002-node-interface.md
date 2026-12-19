@@ -1,0 +1,144 @@
+# ADR 0002: Node Interface
+
+**Status:** Proposed
+**Date:** 2026-12-19
+
+## Problem
+
+Every node type (Source, PID, Plant, Noise, Low-pass, Sum, Delay, Viewer) must be usable by
+four different clients:
+
+| Client | Needs |
+|---|---|
+| Validator | Ports, types, feedthrough: before anything runs (FR2, FR5, ADR 0001) |
+| Engine | Compute outputs, advance state, reset (FR6, ADR 0001) |
+| Editor | Ports to draw, parameters to edit, live tuning (FR1, FR6.3) |
+| File load/save | Recreate a node exactly (FR8) |
+
+The interface must enforce ADR 0001 (pure output phase, all mutation in the update phase), keep
+nodes independent of graph wiring, and support later copy/paste and undo/redo (quality goal 4).
+
+## Decision
+
+### 1. Nodes own the math; the engine owns the wiring
+
+A node never fetches its own inputs and never stores its outputs anywhere. The engine collects
+input values from the current step's signal table, passes them in, and writes the returned
+outputs back into the table. A node knows nothing about connections or other nodes.
+
+### 2. Operations
+
+| Operation | Receiver | Called by | Contract |
+|---|---|---|---|
+| `describe` | none (type-level) | validator, editor, loader | Returns the declaration: input ports (name, signal type, required / optional + default / variadic, direct feedthrough), output ports (name, signal type), parameters (name, type, default, valid range, edit policy). Identical for every instance of a type. |
+| `compute_outputs` | `&self` | engine, output phase | (state, parameters, inputs, step context) → outputs. Never mutates. Safe to call repeatedly; the engine calls it once per step. |
+| `update` | `&mut self` | engine, update phase | Advances state by one step using this step's inputs and step context. The only place state changes during a run. |
+| `reset` | `&mut self` | engine | Returns to the initial state derived from parameters (and seed). |
+| `set_parameter` | `&mut self` → `Result` | engine, at a step boundary | Changes one parameter. Rejects unknown names and out-of-range values. |
+
+**Step context** (read-only, provided by the engine): step index, simulation time *t*,
+timestep *dt*. Needed e.g. by Source (time-dependent signals) and Plant (integration).
+
+Stateless nodes need no `update`/`reset` logic; the trait provides no-op defaults.
+
+### 3. Parameter edits
+
+- The editor **requests** a parameter change; the engine **applies it between steps** (after an
+  update phase, before the next output phase). A step never runs with mixed parameter values.
+- Each parameter declares an **edit policy** in `describe`:
+  - **Live:** applied at the next step boundary; state untouched (Kp, cutoff, noise std-dev).
+    Parameters that only affect reset (Plant initial angle, Noise seed) are also live: the new
+    value is stored and takes effect at the next reset.
+  - **Requires reset:** the parameter changes the shape of the node's state (Delay length).
+    Editing it is treated as a structural edit (FR6.4): the run pauses or resets.
+
+### 4. Randomness
+
+Noise keeps its next sample as **state**: drawn from its generator in `update` (and in `reset`
+for the first step), only read in `compute_outputs`. No special mechanism; it follows ADR 0001.
+
+### 5. Persistence
+
+A node contributes only **its type and its parameter values** to a saved file. Connections
+belong to the graph; positions belong to the editor layout (FR8.2). Shape:
+
+```
+graph:
+  nodes:        [ { id, type, parameters } ... ]
+  connections:  [ { from: (id, output port), to: (id, input port) } ... ]
+layout:
+  positions:    { id → (x, y) }
+```
+
+**Runtime state is not saved.** A file describes the model, not a moment in a run; every run
+starts from `reset`. This also keeps node internals out of the file format.
+
+### 6. Creation and loading
+
+- **Editor:** creates a node from its type with the defaults from `describe`.
+- **Loader:** creates a node from its type name and saved parameters, then validates against
+  `describe`. Any error (unknown type, unknown parameter, out-of-range value, connection to a
+  nonexistent port) **refuses the whole file** with a precise message (type/parameter name,
+  node id). Never a partial load.
+
+### 7. Representation in Rust: trait + enum (hybrid)
+
+- A **`Node` trait** defines the operations above: the interface contract, checked by the
+  compiler at every `impl`.
+- Each node type is a **struct in its own module** implementing the trait.
+- An **enum** with one variant per node type is the closed list of node types. It is used for
+  storage, serialization (type names derived, e.g. via `serde`), cloning and the editor's
+  node menu. Its methods forward to the wrapped struct.
+
+## Alternatives considered
+
+### A: Enum only, no trait
+Same closed list and derive benefits. But the interface exists only by convention across
+structs: no single contract, no default methods, no generic test helpers over any node, and no
+place for a future `dyn` escape hatch. Saves about a dozen lines. Rejected.
+
+### B: Trait objects + registry (`Box<dyn Node>`, name → constructor map)
+Open set of node types; each node fully self-contained. Considered for possible third-party
+plugins. Rejected because:
+- Plugins and other users are **non-goals** in the vision, and Rust has no stable ABI, so
+  trait objects alone do not deliver plugins.
+- Forgotten registration or a mistyped name is a runtime error instead of a compile error.
+- `Box<dyn Node>` cannot simply derive serialization or `Clone`; `dyn` requires an
+  object-safe trait, which rules out `Clone`. This works against copy/paste and undo/redo.
+
+### Single `evaluate(mode)` operation for read and write
+Flag argument doing two jobs; must take `&mut self` always, losing the compiler-enforced
+purity of the output phase. Rejected.
+
+### Counter-based random noise (sample = hash(seed, step index))
+Pure and valid, but needs a specialized mixing function. Rejected in favor of keeping the next
+sample as ordinary state, which needs no new concept.
+
+### Saving runtime state; storing connections on nodes
+Runtime state would couple the file format to node internals and conflate model with run
+snapshot. Connections on nodes would duplicate each wire at both ends and couple nodes to
+wiring. Both rejected.
+
+## Consequences
+
+- Positive: ADR 0001's rules are enforced by types: `compute_outputs(&self)` cannot mutate.
+- Positive: adding a node type is guided by the compiler (missing enum cases fail to build).
+- Positive: nodes are testable in isolation, without building a graph.
+- Positive: serialization, cloning (copy/paste, undo snapshots) and debug output can be derived.
+- Negative: a forwarding `match` in the enum, updated for every new node type (mechanical;
+  can be reduced with a macro later).
+- Negative: node types cannot be added without changing the core enum. Acceptable while the
+  set is closed; an `External(Box<dyn …>)` variant could add openness later if ever needed.
+- Open: exact Rust signatures (how inputs/outputs/parameters are represented) are left to
+  implementation design.
+
+## Verification
+
+- Test per node type: `compute_outputs` called twice gives identical results (ADR 0001).
+- Test per node type: `describe` matches the milestone-1 node and feedthrough tables.
+- Test: `set_parameter` rejects unknown names and out-of-range values.
+- Test: changing a live parameter between steps does not alter state; a requires-reset
+  parameter triggers pause/reset.
+- Test: save → load round-trip reproduces graph, parameters and layout; loading never needs UI.
+- Test: a file with an unknown node type fails to load with an error naming type and node id.
+- Test: Noise with the same seed produces the same sequence after reset.

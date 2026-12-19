@@ -26,3 +26,4 @@ Candidate topics are listed in
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-execution-order-and-feedback-loops.md) | Execution order and feedback loops | Accepted |
+| [0002](0002-node-interface.md) | Node interface | Proposed |
