@@ -180,8 +180,8 @@ Product requirements that raise design questions. Each is a candidate ADR. Statu
    per port in the descriptor. The type check is deferred to M2
    ([ADR 0003](../adr/0003-graph-validation.md) amendment).*
 3. **Edit operations.** How are graph edits expressed so that validation, live/structural edit
-   rules, and later undo/redo all build on the same mechanism? *Open; needed before the
-   node editor.*
+   rules, and later undo/redo all build on the same mechanism? *Decided in
+   [ADR 0006](../adr/0006-edit-operations.md).*
 4. **Live mode.** How do the running simulation and the editor share state (same thread vs.
    separate threads, message passing vs. shared data)? *Decided in
    [ADR 0005](../adr/0005-live-mode.md).*

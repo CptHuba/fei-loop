@@ -1,6 +1,6 @@
 # ADR 0006: Edit Operations and the Editor Model
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-20
 
 ## Problem
