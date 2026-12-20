@@ -167,19 +167,32 @@ Milestone 1 is complete when all nine steps work:
 
 ## Questions for the architecture phase
 
-Product requirements that raise design questions. Each is a candidate ADR. **None is decided.**
+Product requirements that raise design questions. Each is a candidate ADR. Status as of
+2026-12-20 is noted per question.
 
 1. **Feedback cycles.** With the plant inside the graph, control loops are cycles. How is
    execution order defined? *Decided in [ADR 0001](../adr/0001-execution-order-and-feedback-loops.md).*
 2. **Signal typing.** How are port types represented and checked, so that `Vec3` and
-   `Quaternion` can be added in M2 without reworking the engine?
+   `Quaternion` can be added in M2 without reworking the engine? *Answered by
+   [ADR 0002](../adr/0002-node-interface.md) and the code: a `Signal` enum, a `SignalType`
+   per port in the descriptor. The type check is deferred to M2
+   ([ADR 0003](../adr/0003-graph-validation.md) amendment).*
 3. **Edit operations.** How are graph edits expressed so that validation, live/structural edit
-   rules, and later undo/redo all build on the same mechanism?
+   rules, and later undo/redo all build on the same mechanism? *Open; needed before the
+   node editor.*
 4. **Live mode.** How do the running simulation and the editor share state (same thread vs.
-   separate threads, message passing vs. shared data)?
+   separate threads, message passing vs. shared data)? *Open; needed before the live
+   driver and the first live plot.*
 5. **Graph files.** How are graph meaning and editor layout separated in the saved format?
+   *Partly decided in ADR 0002 (what is saved, refusing a whole file on any error). File
+   format and serialization library open; needed before save/load.*
 6. **Vehicle boundary.** Where exactly is the edge between the Plant node and vehicle physics,
-   so the M2 quadcopter fits without changing the engine?
+   so the M2 quadcopter fits without changing the engine? *Deferred to M2; the Plant node
+   is sufficient for M1.*
 7. **Crate/module structure.** Which parts are separate modules or crates, and in which
-   direction do dependencies point?
+   direction do dependencies point? *Answered by the code: a library crate (`fei_loop`) with
+   modules `signal`, `node`, `nodes`, `graph`, `validator`, `engine`, dependencies pointing
+   one way (engine → validator → graph → nodes → node, signal). The binary, still a
+   placeholder, is a separate crate and can only use the library's public API.*
 8. **GUI technology.** Which GUI/rendering stack, given Linux + Windows and live plotting?
+   *Open; next ADR after the PID node.*
