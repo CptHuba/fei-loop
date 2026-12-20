@@ -1,3 +1,6 @@
+pub mod delay;
+pub mod low_pass;
+pub mod noise;
 pub mod pid;
 pub mod plant;
 pub mod source;
@@ -12,6 +15,9 @@ use crate::node::{Inputs, Node, NodeDescriptor, Outputs, StepContext};
 /// into a fresh `AnyNode` in its initial state.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NodeSpec {
+    Delay(delay::DelayParams),
+    LowPass(low_pass::LowPassParams),
+    Noise(noise::NoiseParams),
     Pid(pid::PidParams),
     Plant(plant::PlantParams),
     Source(source::SourceParams),
@@ -23,6 +29,9 @@ impl NodeSpec {
     /// A new node in its initial state.
     pub fn build(&self) -> AnyNode {
         match self {
+            NodeSpec::Delay(params) => AnyNode::Delay(delay::Delay::new(params.clone())),
+            NodeSpec::LowPass(params) => AnyNode::LowPass(low_pass::LowPass::new(params.clone())),
+            NodeSpec::Noise(params) => AnyNode::Noise(noise::Noise::new(params.clone())),
             NodeSpec::Pid(params) => AnyNode::Pid(pid::Pid::new(params.clone())),
             NodeSpec::Plant(params) => AnyNode::Plant(plant::Plant::new(params.clone())),
             NodeSpec::Source(params) => AnyNode::Source(source::Source::new(params.clone())),
@@ -34,6 +43,9 @@ impl NodeSpec {
     /// The node type's ports, without building a node.
     pub fn describe(&self) -> NodeDescriptor {
         match self {
+            NodeSpec::Delay(_) => delay::Delay::describe(),
+            NodeSpec::LowPass(_) => low_pass::LowPass::describe(),
+            NodeSpec::Noise(_) => noise::Noise::describe(),
             NodeSpec::Pid(_) => pid::Pid::describe(),
             NodeSpec::Plant(_) => plant::Plant::describe(),
             NodeSpec::Source(_) => source::Source::describe(),
@@ -46,6 +58,9 @@ impl NodeSpec {
 /// A wrapper around all node types, to conveniently store in contiguous memory
 #[derive(Debug)]
 pub enum AnyNode {
+    Delay(delay::Delay),
+    LowPass(low_pass::LowPass),
+    Noise(noise::Noise),
     Pid(pid::Pid),
     Plant(plant::Plant),
     Source(source::Source),
@@ -56,6 +71,9 @@ pub enum AnyNode {
 impl AnyNode {
     pub fn compute_outputs(&self, inputs: &Inputs, ctx: &StepContext, outputs: &mut Outputs) {
         match self {
+            AnyNode::Delay(node) => node.compute_outputs(inputs, ctx, outputs),
+            AnyNode::LowPass(node) => node.compute_outputs(inputs, ctx, outputs),
+            AnyNode::Noise(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Pid(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Plant(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Source(node) => node.compute_outputs(inputs, ctx, outputs),
@@ -66,6 +84,9 @@ impl AnyNode {
 
     pub fn update(&mut self, inputs: &Inputs, ctx: &StepContext) {
         match self {
+            AnyNode::Delay(node) => node.update(inputs, ctx),
+            AnyNode::LowPass(node) => node.update(inputs, ctx),
+            AnyNode::Noise(node) => node.update(inputs, ctx),
             AnyNode::Pid(node) => node.update(inputs, ctx),
             AnyNode::Plant(node) => node.update(inputs, ctx),
             AnyNode::Source(node) => node.update(inputs, ctx),
@@ -76,6 +97,9 @@ impl AnyNode {
 
     pub fn reset(&mut self) {
         match self {
+            AnyNode::Delay(node) => node.reset(),
+            AnyNode::LowPass(node) => node.reset(),
+            AnyNode::Noise(node) => node.reset(),
             AnyNode::Pid(node) => node.reset(),
             AnyNode::Plant(node) => node.reset(),
             AnyNode::Source(node) => node.reset(),
@@ -86,11 +110,43 @@ impl AnyNode {
 
     pub fn describe(&self) -> NodeDescriptor {
         match self {
+            AnyNode::Delay(_) => delay::Delay::describe(),
+            AnyNode::LowPass(_) => low_pass::LowPass::describe(),
+            AnyNode::Noise(_) => noise::Noise::describe(),
             AnyNode::Pid(_) => pid::Pid::describe(),
             AnyNode::Plant(_) => plant::Plant::describe(),
             AnyNode::Source(_) => source::Source::describe(),
             AnyNode::Sum(_) => sum::Sum::describe(),
             AnyNode::Viewer(_) => viewer::Viewer::describe(),
         }
+    }
+}
+
+/// Test helpers shared by the node modules.
+#[cfg(test)]
+pub(crate) mod testing {
+    use crate::node::{Inputs, Node, Outputs, StepContext};
+    use crate::signal::Signal;
+
+    /// Runs a node with one input port and one output port over `inputs`, one step per value,
+    /// with both phases. Returns the output of every step.
+    pub fn run_single_port<N: Node>(node: &mut N, inputs: &[f64], dt: f64) -> Vec<f64> {
+        inputs
+            .iter()
+            .enumerate()
+            .map(|(step_index, &value)| {
+                let values = [Signal::Scalar(value)];
+                let inputs = Inputs::new(&values, &[0, 1]);
+                let ctx = StepContext {
+                    step_index: step_index as u64,
+                    dt,
+                };
+                let mut outputs = [Signal::Scalar(0.0)];
+                node.compute_outputs(&inputs, &ctx, &mut Outputs::new(&mut outputs));
+                node.update(&inputs, &ctx);
+                let Signal::Scalar(output) = outputs[0];
+                output
+            })
+            .collect()
     }
 }

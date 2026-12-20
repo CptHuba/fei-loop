@@ -913,9 +913,6 @@ mod tests {
         assert_eq!(loops_of(&errors), vec![vec![0]], "{errors:?}");
     }
 
-    // TODO(Delay node): a Delay feeding its own input must be accepted, since that input is
-    // not feedthrough.
-
     #[test]
     fn loops_sharing_a_node_are_one_error() {
         // Loops {0, 1} and {1, 2} share Sum 1, so they are one tangle: one error, three nodes.
