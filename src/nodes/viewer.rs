@@ -12,7 +12,7 @@ pub struct Viewer {
     params: ViewerParams,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ViewerParams {
     /// How much of the most recent simulated time the plot shows.
     pub window: Duration,

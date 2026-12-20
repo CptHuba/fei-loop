@@ -1,3 +1,4 @@
+pub mod document;
 pub mod driver;
 pub mod engine;
 pub mod graph;

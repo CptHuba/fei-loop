@@ -6,7 +6,7 @@ pub struct Source {
     params: SourceParams,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SourceParams {
     Constant {
         value: f64,

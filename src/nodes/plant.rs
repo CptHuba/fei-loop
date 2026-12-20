@@ -11,7 +11,7 @@ pub struct Plant {
     state: PlantState,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PlantParams {
     pub inertia: f64,
     pub damping: f64,

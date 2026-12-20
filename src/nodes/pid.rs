@@ -16,7 +16,7 @@ pub struct Pid {
     state: PidState,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PidParams {
     pub kp: f64,
     pub ki: f64,
@@ -27,7 +27,7 @@ pub struct PidParams {
 
 /// Command limits with `min <= max`. Fields are private so that order is guaranteed:
 /// `f64::clamp` panics on `min > max` or NaN.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OutputLimits {
     min: f64,
     max: f64,
