@@ -338,6 +338,8 @@ impl FeiLoopApp {
                 self.editor.zoom(0.8);
             }
         });
+        ui.checkbox(&mut self.editor.wires.right_angles, "Right-angle wires");
+        ui.checkbox(&mut self.editor.wires.above_nodes, "Wires above nodes");
         ui.label(
             egui::RichText::new(
                 "Ctrl + wheel zooms at the pointer. Drag the background to pan. Right-click a \

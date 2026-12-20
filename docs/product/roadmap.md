@@ -36,6 +36,8 @@ See [milestone-1.md](milestone-1.md).
 ## Later ambitions (unordered)
 
 - Editor conveniences: undo/redo, copy/paste, themes
+- Wire routing that avoids nodes (orthogonal paths around node rectangles); snarl only
+  draws curves or right-angle wires between pins, so this needs custom wire drawing
 - Optional inputs with default values (e.g. PID feedforward), if a real port needs them
 - Structural edits applied while the simulation keeps running
 - Primitive nodes (Gain, Integrator, Derivative), to build a PID by hand and compare

@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use eframe::egui;
 use eframe::egui::emath::TSTransform;
-use egui_snarl::ui::{PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget, WireLayer};
+use egui_snarl::ui::{
+    PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget, WireLayer, WireStyle,
+};
 use egui_snarl::{InPin, InPinId, NodeId as SnarlId, OutPin, OutPinId, Snarl};
 
 use fei_loop::document::{Document, Edit, NodeId, Position, Wire};
@@ -43,6 +45,16 @@ pub struct Editor {
     snarl_ids: HashMap<NodeId, SnarlId>,
     /// A zoom factor asked for by a button, applied on the next frame.
     zoom_request: Option<f32>,
+    pub wires: WireOptions,
+}
+
+/// How wires are drawn. Display only, it changes nothing in the graph.
+#[derive(Clone, Copy)]
+pub struct WireOptions {
+    /// Horizontal and vertical segments with rounded corners, instead of curves.
+    pub right_angles: bool,
+    /// Drawn over the nodes, so a wire is never hidden behind one.
+    pub above_nodes: bool,
 }
 
 impl Editor {
@@ -53,6 +65,10 @@ impl Editor {
             snarl: Snarl::new(),
             snarl_ids: HashMap::new(),
             zoom_request: None,
+            wires: WireOptions {
+                right_angles: true,
+                above_nodes: true,
+            },
         };
         // Replaying the document through edits keeps one way of filling snarl.
         for id in document.node_ids() {
@@ -112,7 +128,7 @@ impl Editor {
         };
         SnarlWidget::new()
             .id_salt("editor")
-            .style(style())
+            .style(style(self.wires))
             .show(&mut self.snarl, &mut viewer, ui);
 
         self.copy_positions_to_document();
@@ -190,11 +206,22 @@ impl Editor {
     }
 }
 
-/// Thick wires drawn above the nodes, so they can be followed across the canvas.
-fn style() -> SnarlStyle {
+/// Thick wires, shaped and layered as chosen, so they can be followed across the canvas.
+fn style(wires: WireOptions) -> SnarlStyle {
     SnarlStyle {
         wire_width: Some(3.0),
-        wire_layer: Some(WireLayer::AboveNodes),
+        wire_layer: Some(if wires.above_nodes {
+            WireLayer::AboveNodes
+        } else {
+            WireLayer::BehindNodes
+        }),
+        wire_style: Some(if wires.right_angles {
+            WireStyle::AxisAligned {
+                corner_radius: 10.0,
+            }
+        } else {
+            WireStyle::Bezier5
+        }),
         pin_size: Some(10.0),
         min_scale: Some(MIN_ZOOM),
         max_scale: Some(MAX_ZOOM),
