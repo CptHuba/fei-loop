@@ -76,7 +76,7 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [ ] Save and load graphs
 
 **Application**
-- [ ] Live real-time driver
+- [x] Live real-time driver (headless and tested; GUI wiring pending)
 - [ ] Node editor
 - [ ] Live signal plots and 2D plant view
 

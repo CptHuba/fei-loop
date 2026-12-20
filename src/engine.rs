@@ -123,6 +123,22 @@ impl Engine {
             .collect()
     }
 
+    /// Fixed time step in seconds.
+    pub fn dt(&self) -> f64 {
+        self.dt
+    }
+
+    /// Number of steps taken so far; also the index of the next step.
+    pub fn step_index(&self) -> u64 {
+        self.step_index
+    }
+
+    /// The whole signal table from the last step's output phase. Crate-only, since its layout
+    /// (`output_offsets`) is an engine detail; outside code reads values through `output`.
+    pub(crate) fn signals(&self) -> &[Signal] {
+        &self.signals
+    }
+
     /// Value of an output from the last step's output phase.
     pub fn output(&self, node: usize, port: usize) -> Signal {
         self.signals[self.output_offsets[node] + port]
