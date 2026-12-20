@@ -186,8 +186,7 @@ Product requirements that raise design questions. Each is a candidate ADR. Statu
    separate threads, message passing vs. shared data)? *Decided in
    [ADR 0005](../adr/0005-live-mode.md).*
 5. **Graph files.** How are graph meaning and editor layout separated in the saved format?
-   *Partly decided in ADR 0002 (what is saved, refusing a whole file on any error). File
-   format and serialization library open; needed before save/load.*
+   *Decided in [ADR 0007](../adr/0007-graph-files.md), building on ADR 0002.*
 6. **Vehicle boundary.** Where exactly is the edge between the Plant node and vehicle physics,
    so the M2 quadcopter fits without changing the engine? *Deferred to M2; the Plant node
    is sufficient for M1.*

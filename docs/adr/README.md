@@ -31,4 +31,4 @@ Candidate topics are listed in
 | [0004](0004-gui-technology.md) | GUI technology | Accepted |
 | [0005](0005-live-mode.md) | Live mode | Accepted |
 | [0006](0006-edit-operations.md) | Edit operations and the editor model | Accepted |
-| [0007](0007-graph-files.md) | Graph files | Proposed |
+| [0007](0007-graph-files.md) | Graph files | Accepted |
