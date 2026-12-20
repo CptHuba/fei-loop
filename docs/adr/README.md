@@ -30,3 +30,4 @@ Candidate topics are listed in
 | [0003](0003-graph-validation.md) | Graph validation | Accepted |
 | [0004](0004-gui-technology.md) | GUI technology | Accepted |
 | [0005](0005-live-mode.md) | Live mode | Accepted |
+| [0006](0006-edit-operations.md) | Edit operations and the editor model | Proposed |
