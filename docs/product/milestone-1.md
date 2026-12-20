@@ -181,8 +181,8 @@ Product requirements that raise design questions. Each is a candidate ADR. Statu
    rules, and later undo/redo all build on the same mechanism? *Open; needed before the
    node editor.*
 4. **Live mode.** How do the running simulation and the editor share state (same thread vs.
-   separate threads, message passing vs. shared data)? *Open; needed before the live
-   driver and the first live plot.*
+   separate threads, message passing vs. shared data)? *Decided in
+   [ADR 0005](../adr/0005-live-mode.md).*
 5. **Graph files.** How are graph meaning and editor layout separated in the saved format?
    *Partly decided in ADR 0002 (what is saved, refusing a whole file on any error). File
    format and serialization library open; needed before save/load.*

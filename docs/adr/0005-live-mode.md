@@ -1,6 +1,6 @@
 # ADR 0005: Live Mode
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-20
 
 ## Problem
