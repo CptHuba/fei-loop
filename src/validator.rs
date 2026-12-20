@@ -2,6 +2,8 @@ use crate::graph::{Connection, Graph};
 use crate::node::InputKind;
 use crate::signal::SignalType;
 
+use std::collections::BTreeSet;
+
 pub struct VerifiedGraph {
     /// Execution order (nodes) for the engine
     order: Vec<usize>,
@@ -56,13 +58,19 @@ pub fn validate(graph: Graph) -> Result<VerifiedGraph, (Graph, Vec<ValidationErr
 
     check_input_wire_counts(&graph, &mut errors);
 
-    if !errors.is_empty() {
-        return Err((graph, errors));
-    }
+    let order = match kahn_topological_sort(&graph) {
+        Ok(order) => Some(order),
+        Err(leftovers) => {
+            // TODO(slice 6): narrow the leftovers down to the actual loops with Tarjan.
+            errors.push(ValidationError::AlgebraicLoop { nodes: leftovers });
+            None
+        }
+    };
 
-    // Placeholder until the topological sort is implemented.
-    let order: Vec<usize> = (0..graph.nodes.len()).collect();
-    Ok(VerifiedGraph { order, graph })
+    match order {
+        Some(order) if errors.is_empty() => Ok(VerifiedGraph { order, graph }),
+        _ => Err((graph, errors)),
+    }
 }
 
 /// Checks every input port's wire count against its kind.
@@ -126,6 +134,54 @@ fn destination_exists(graph: &Graph, connection: &Connection) -> bool {
         .nodes
         .get(connection.to_node)
         .is_some_and(|node| connection.to_input < node.describe().inputs.len())
+}
+
+/// Execution order with Kahn's algorithm (ADR 0001, ADR 0003 decision 5).
+///
+/// Only wires into feedthrough inputs are dependencies; dangling wires are skipped. Among
+/// the nodes that are ready, the smallest index always goes first, so the order is
+/// deterministic. Returns the order, or the nodes that could not be ordered.
+fn kahn_topological_sort(graph: &Graph) -> Result<Vec<usize>, Vec<usize>> {
+    let node_count = graph.nodes.len();
+    let mut consumers = vec![Vec::new(); node_count];
+    let mut indegree = vec![0; node_count];
+
+    for connection in &graph.connections {
+        if is_dangling(graph, connection) {
+            continue;
+        }
+        let input = &graph.nodes[connection.to_node].describe().inputs[connection.to_input];
+        if input.feedthrough {
+            consumers[connection.from_node].push(connection.to_node);
+            indegree[connection.to_node] += 1;
+        }
+    }
+
+    // A sorted set, so pop_first always yields the smallest ready node.
+    // VecDeque takes nodes in the order they became ready, so a node
+    // unlocked later with a smaller index would wait behind larger ones. Both orders are
+    // correct, but only this one is the specified, predictable order.
+    let mut ready: BTreeSet<usize> = (0..node_count)
+        .filter(|&node| indegree[node] == 0)
+        .collect();
+    let mut order = Vec::with_capacity(node_count);
+
+    while let Some(node) = ready.pop_first() {
+        order.push(node);
+        for &consumer in &consumers[node] {
+            indegree[consumer] -= 1;
+            if indegree[consumer] == 0 {
+                ready.insert(consumer);
+            }
+        }
+    }
+
+    if order.len() == node_count {
+        Ok(order)
+    } else {
+        // Nodes never unlocked are on a feedthrough cycle or downstream of one.
+        Err((0..node_count).filter(|&node| indegree[node] > 0).collect())
+    }
 }
 
 #[cfg(test)]
@@ -476,6 +532,198 @@ mod tests {
                     ValidationError::UnconnectedInput { node: 1, input: Plant::IN_ACTUATOR },
                     ValidationError::MultipleConnections { node: 2, input: Plant::IN_ACTUATOR, connections },
                 ] if connections == &[0, 1]
+            ),
+            "{errors:?}"
+        );
+    }
+
+    /// Validates `graph`, expects it to be accepted, and returns the graph and its order.
+    fn verified(graph: Graph) -> (Graph, Vec<usize>) {
+        match validate(graph) {
+            Ok(verified) => verified.into_parts(),
+            Err((_, errors)) => panic!("Graph rejected but expected accepted: {errors:?}"),
+        }
+    }
+
+    /// Checks that `order` is a valid execution order for `graph`,
+    /// every node appears exactly once, and for every wire into a feedthrough input, the
+    /// producer comes before the consumer.
+    fn assert_valid_order(graph: &Graph, order: &[usize]) {
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(
+            sorted,
+            (0..graph.nodes.len()).collect::<Vec<_>>(),
+            "order {order:?} must contain every node exactly once"
+        );
+
+        let position = |node: usize| order.iter().position(|&n| n == node).unwrap();
+        for (index, c) in graph.connections.iter().enumerate() {
+            let feedthrough = graph.nodes[c.to_node].describe().inputs[c.to_input].feedthrough;
+            if feedthrough {
+                assert!(
+                    position(c.from_node) < position(c.to_node),
+                    "connection {index} ({} -> {}) is feedthrough, but order is {order:?}",
+                    c.from_node,
+                    c.to_node
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chain_runs_producer_first_even_with_reversed_indices() {
+        // Source (2) -> Sum (1) -> Sum (0). Index order 0, 1, 2 would be wrong.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), source()],
+            connections: vec![
+                connection(2, Source::OUT_VALUE, 1, Sum::IN_PLUS),
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+            ],
+        };
+
+        let (graph, order) = verified(graph);
+
+        assert_valid_order(&graph, &order);
+        assert_eq!(order, vec![2, 1, 0]);
+    }
+
+    #[test]
+    fn diamond_runs_the_join_last() {
+        // Source (3) feeds Sum 1 and Sum 2, which both feed Sum 0.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), sum(), source()],
+            connections: vec![
+                connection(3, Source::OUT_VALUE, 1, Sum::IN_PLUS),
+                connection(3, Source::OUT_VALUE, 2, Sum::IN_PLUS),
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(2, Sum::OUT_SUM, 0, Sum::IN_MINUS),
+            ],
+        };
+
+        let (graph, order) = verified(graph);
+
+        assert_valid_order(&graph, &order);
+        assert_eq!(order, vec![3, 1, 2, 0]);
+    }
+
+    #[test]
+    fn smallest_ready_node_goes_first() {
+        // Sources 0 and 2 both feed Sum 1. Sum 1 is not ready until both have run, so the
+        // order is 0, 2, 1: among ready nodes the smallest index wins, not index order.
+        let graph = Graph {
+            nodes: vec![source(), sum(), source()],
+            connections: vec![
+                connection(0, Source::OUT_VALUE, 1, Sum::IN_PLUS),
+                connection(2, Source::OUT_VALUE, 1, Sum::IN_PLUS),
+            ],
+        };
+
+        let (graph, order) = verified(graph);
+
+        assert_valid_order(&graph, &order);
+        assert_eq!(order, vec![0, 2, 1]);
+    }
+
+    #[test]
+    fn newly_ready_node_with_smaller_index_goes_before_waiting_ones() {
+        // Source 1 feeds Sum 0; Source 2 is independent. Ready at first: {1, 2}. After 1 runs,
+        // Sum 0 becomes ready, so the ready set is {0, 2} and 0 goes next: [1, 0, 2].
+        // A first-in-first-out queue would give [1, 2, 0] instead.
+        let graph = Graph {
+            nodes: vec![sum(), source(), source()],
+            connections: vec![connection(1, Source::OUT_VALUE, 0, Sum::IN_PLUS)],
+        };
+
+        let (graph, order) = verified(graph);
+
+        assert_valid_order(&graph, &order);
+        assert_eq!(order, vec![1, 0, 2]);
+    }
+
+    #[test]
+    fn feedback_loop_through_plant_is_valid() {
+        // Error = setpoint - angle, fed back into the Plant:
+        //   Source (0) -> Sum (1) plus, Plant (2) angle -> Sum (1) minus, Sum (1) -> Plant (2).
+        // The Plant's input is not feedthrough, so the loop is not algebraic and the Plant can
+        // run before the Sum.
+        let graph = Graph {
+            nodes: vec![source(), sum(), plant()],
+            connections: vec![
+                connection(0, Source::OUT_VALUE, 1, Sum::IN_PLUS),
+                connection(2, Plant::OUT_ANGLE, 1, Sum::IN_MINUS),
+                connection(1, Sum::OUT_SUM, 2, Plant::IN_ACTUATOR),
+            ],
+        };
+
+        let (graph, order) = verified(graph);
+
+        assert_valid_order(&graph, &order);
+        assert_eq!(order, vec![0, 2, 1]);
+    }
+
+    #[test]
+    fn same_graph_gives_same_order() {
+        let build = || Graph {
+            nodes: vec![sum(), source(), sum(), source()],
+            connections: vec![
+                connection(3, Source::OUT_VALUE, 2, Sum::IN_PLUS),
+                connection(1, Source::OUT_VALUE, 0, Sum::IN_PLUS),
+                connection(2, Sum::OUT_SUM, 0, Sum::IN_MINUS),
+            ],
+        };
+
+        let (_, first) = verified(build());
+        let (_, second) = verified(build());
+
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn algebraic_loop_is_rejected() {
+        // Sum 0 and Sum 1 feed each other through feedthrough inputs, with Source 2 on
+        // Sum 0's minus. Slice 6 decides exactly which nodes the error lists.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), source()],
+            connections: vec![
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+                connection(2, Source::OUT_VALUE, 0, Sum::IN_MINUS),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(errors.as_slice(), [ValidationError::AlgebraicLoop { .. }]),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn loop_is_reported_alongside_other_errors() {
+        // Sums 0 and 1 form an algebraic loop; Plant 2 is unconnected. All checks run, so both
+        // problems are reported, in check order.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), plant()],
+            connections: vec![
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [
+                    ValidationError::UnconnectedInput {
+                        node: 2,
+                        input: Plant::IN_ACTUATOR
+                    },
+                    ValidationError::AlgebraicLoop { .. },
+                ]
             ),
             "{errors:?}"
         );
