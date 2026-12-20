@@ -66,7 +66,8 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Plant node (single-axis rotation), verified against analytical solutions
 - [x] Source node (constant, step, sine)
 - [x] Sum node (plus and minus ports)
-- [ ] Remaining nodes: PID, Noise, Low-pass, Delay, Viewer
+- [x] PID node (anti-windup, derivative on measurement)
+- [ ] Remaining nodes: Noise, Low-pass, Delay, Viewer
 - [ ] Graph model: nodes, connections, node ids
 - [x] Validator: connections, wire counts, execution order, algebraic loops (signal type
   check deferred to milestone 2)
