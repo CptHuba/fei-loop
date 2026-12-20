@@ -120,6 +120,15 @@ Decision 4 becomes:
 - Error order: all `DanglingReference` errors first (in connection order), then port errors
   by node index, then input index. Connection lists inside `MultipleConnections` ascend.
 
+### 2026-12-20: Type check deferred to milestone 2
+**Status:** Accepted
+
+Milestone 1 has a single signal type (`Scalar`), so no graph can contain a type mismatch and
+no test can exercise the check. Writing it now would add unverified code; a test-only signal
+type would put test scaffolding into production types. The check (slice 4) is implemented
+in milestone 2, together with `Vec3` and `Quaternion` and real nodes that produce them.
+`TypeMismatch` stays in the error enum as specified.
+
 ## Alternatives considered
 
 ### A: A validity flag checked before running

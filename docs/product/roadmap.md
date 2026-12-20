@@ -20,7 +20,8 @@ See [milestone-1.md](milestone-1.md).
 ## Milestone 2: Quadcopter (proposed)
 
 - Full 6-DOF rigid-body quadcopter with quaternion attitude
-- `Vec3` and `Quaternion` signal types
+- `Vec3` and `Quaternion` signal types, and the validator's type check (ADR 0003, deferred
+  from milestone 1)
 - Motor mixing: from body torques and thrust to four motor commands
 - Cascaded control: rate → attitude (position control as a possible extension)
 - 3D view of the vehicle
