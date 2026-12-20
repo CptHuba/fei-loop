@@ -5,10 +5,12 @@
 //! that snarl owns, and they are copied into the document before every edit.
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
 use eframe::egui;
-use egui_snarl::ui::{PinInfo, SnarlPin, SnarlViewer, SnarlWidget};
+use eframe::egui::emath::TSTransform;
+use egui_snarl::ui::{PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget, WireLayer};
 use egui_snarl::{InPin, InPinId, NodeId as SnarlId, OutPin, OutPinId, Snarl};
 
 use fei_loop::document::{Document, Edit, NodeId, Position, Wire};
@@ -30,11 +32,17 @@ pub struct Changes {
     pub params: Vec<(NodeId, NodeSpec)>,
 }
 
+/// Zoom limits of the editor view.
+const MIN_ZOOM: f32 = 0.2;
+const MAX_ZOOM: f32 = 3.0;
+
 pub struct Editor {
     document: Document,
     snarl: Snarl<NodeId>,
     /// Where each document node is in snarl, so applied edits can be mirrored there.
     snarl_ids: HashMap<NodeId, SnarlId>,
+    /// A zoom factor asked for by a button, applied on the next frame.
+    zoom_request: Option<f32>,
 }
 
 impl Editor {
@@ -44,6 +52,7 @@ impl Editor {
             document: Document::new(),
             snarl: Snarl::new(),
             snarl_ids: HashMap::new(),
+            zoom_request: None,
         };
         // Replaying the document through edits keeps one way of filling snarl.
         for id in document.node_ids() {
@@ -59,6 +68,12 @@ impl Editor {
 
     pub fn document(&self) -> &Document {
         &self.document
+    }
+
+    /// Zooms the view by `factor` around its center on the next frame. Ctrl and the mouse
+    /// wheel zoom around the pointer as well.
+    pub fn zoom(&mut self, factor: f32) {
+        self.zoom_request = Some(factor);
     }
 
     /// Adds a node of the type named `name` (as in the add menu), placed below the others.
@@ -90,9 +105,14 @@ impl Editor {
         let mut viewer = EditorViewer {
             document: &mut self.document,
             edits: &mut edits,
+            zoom: self
+                .zoom_request
+                .take()
+                .map(|factor| (factor, ui.max_rect().center())),
         };
         SnarlWidget::new()
             .id_salt("editor")
+            .style(style())
             .show(&mut self.snarl, &mut viewer, ui);
 
         self.copy_positions_to_document();
@@ -170,10 +190,44 @@ impl Editor {
     }
 }
 
+/// Thick wires drawn above the nodes, so they can be followed across the canvas.
+fn style() -> SnarlStyle {
+    SnarlStyle {
+        wire_width: Some(3.0),
+        wire_layer: Some(WireLayer::AboveNodes),
+        pin_size: Some(10.0),
+        min_scale: Some(MIN_ZOOM),
+        max_scale: Some(MAX_ZOOM),
+        ..SnarlStyle::new()
+    }
+}
+
+/// Distinct colors for outputs. Each output and every wire leaving it share one, and an
+/// input pin takes the color of the wire into it, so the two ends of a wire match.
+const WIRE_COLORS: [egui::Color32; 8] = [
+    egui::Color32::from_rgb(230, 159, 0),
+    egui::Color32::from_rgb(86, 180, 233),
+    egui::Color32::from_rgb(0, 158, 115),
+    egui::Color32::from_rgb(240, 228, 66),
+    egui::Color32::from_rgb(213, 94, 0),
+    egui::Color32::from_rgb(204, 121, 167),
+    egui::Color32::from_rgb(120, 200, 255),
+    egui::Color32::from_rgb(170, 220, 120),
+];
+
+/// The color of output `output` of `node`, the same every frame and every run.
+fn wire_color(node: NodeId, output: usize) -> egui::Color32 {
+    let mut hasher = DefaultHasher::new();
+    (node, output).hash(&mut hasher);
+    WIRE_COLORS[(hasher.finish() % WIRE_COLORS.len() as u64) as usize]
+}
+
 /// Answers snarl's questions from the document and records user actions as edits.
 struct EditorViewer<'a> {
     document: &'a mut Document,
     edits: &'a mut Vec<Edit>,
+    /// A requested zoom factor and the screen point to zoom around.
+    zoom: Option<(f32, egui::Pos2)>,
 }
 
 impl EditorViewer<'_> {
@@ -214,7 +268,13 @@ impl SnarlViewer<NodeId> for EditorViewer<'_> {
     ) -> impl SnarlPin + 'static {
         let port = &self.spec(snarl[pin.id.node]).describe().inputs[pin.id.input];
         ui.label(port.name);
-        PinInfo::circle()
+        match pin.remotes.first() {
+            Some(remote) => {
+                let color = wire_color(snarl[remote.node], remote.output);
+                PinInfo::circle().with_fill(color).with_wire_color(color)
+            }
+            None => PinInfo::circle().with_fill(ui.visuals().weak_text_color()),
+        }
     }
 
     fn show_output(
@@ -225,7 +285,21 @@ impl SnarlViewer<NodeId> for EditorViewer<'_> {
     ) -> impl SnarlPin + 'static {
         let port = &self.spec(snarl[pin.id.node]).describe().outputs[pin.id.output];
         ui.label(port.name);
-        PinInfo::circle()
+        let color = wire_color(snarl[pin.id.node], pin.id.output);
+        PinInfo::circle().with_fill(color).with_wire_color(color)
+    }
+
+    /// Applies a zoom button press, scaling around the view's center within the limits.
+    fn current_transform(&mut self, to_global: &mut TSTransform, _snarl: &mut Snarl<NodeId>) {
+        let Some((factor, center)) = self.zoom.take() else {
+            return;
+        };
+        let target = (to_global.scaling * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        let factor = target / to_global.scaling;
+        *to_global = TSTransform::from_translation(center.to_vec2())
+            * TSTransform::from_scaling(factor)
+            * TSTransform::from_translation(-center.to_vec2())
+            * *to_global;
     }
 
     fn has_body(&mut self, node: &NodeId) -> bool {

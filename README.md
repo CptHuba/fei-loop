@@ -79,11 +79,11 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Engine: two-phase stepping in topological order
 - [x] Parameters: live edits, each node decides what applies live and what needs a restart
   (fields are written per node type; no generic parameter descriptors yet)
-- [ ] Save and load graphs
+- [x] Save and load graphs (RON files with nodes, wires and layout)
 
 **Application**
 - [x] Live real-time driver
-- [x] Node editor: add (toolbar or right-click), remove, wire, and edit parameters live
+- [x] Node editor: node menu, zoom, colored wires, remove, wire, and edit parameters live
 - [x] First live plot (setpoint, angle and command of a fixed closed loop)
 - [x] Live signal plots from Viewer nodes, all at once or one Viewer at a time
 - [x] 2D plant view

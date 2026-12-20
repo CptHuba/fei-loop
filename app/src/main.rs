@@ -16,6 +16,7 @@ use egui_plot::{Legend, Line, Plot};
 use fei_loop::document::{Build, Document, NodeIds};
 use fei_loop::driver::LiveDriver;
 use fei_loop::engine::Engine;
+use fei_loop::file;
 use fei_loop::graph::Graph;
 use fei_loop::node::ParamChange;
 use fei_loop::nodes::AnyNode;
@@ -179,6 +180,14 @@ impl Run {
     }
 }
 
+/// The node menu's groups, in order. Every name is a node type the editor knows.
+const NODE_GROUPS: &[(&str, &[&str])] = &[
+    ("Signals", &["Source", "Noise"]),
+    ("Control", &["PID", "Sum", "Low-pass", "Delay"]),
+    ("Vehicle", &["Plant"]),
+    ("Observe", &["Viewer"]),
+];
+
 /// Which Viewer the plot panel shows.
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -190,17 +199,40 @@ struct FeiLoopApp {
     editor: Editor,
     run: Run,
     view: View,
+    /// Where Save and Load read and write, typed by the user.
+    path: String,
+    /// The outcome of the last Save or Load, shown below the buttons.
+    file_status: Option<String>,
     last_frame: Instant,
 }
 
 impl FeiLoopApp {
     fn new() -> Self {
+        // Every node type must appear in the menu exactly once.
+        debug_assert_eq!(
+            {
+                let mut grouped: Vec<&str> = NODE_GROUPS
+                    .iter()
+                    .flat_map(|(_, names)| names.iter().copied())
+                    .collect();
+                grouped.sort_unstable();
+                grouped
+            },
+            {
+                let mut known = editor::node_names();
+                known.sort_unstable();
+                known
+            },
+            "NODE_GROUPS and the editor's node types differ"
+        );
         let editor = Editor::new(demo::closed_loop());
         let run = Run::start(editor.document());
         FeiLoopApp {
             editor,
             run,
             view: View::All,
+            path: "graph.fei.ron".to_string(),
+            file_status: None,
             last_frame: Instant::now(),
         }
     }
@@ -266,22 +298,82 @@ impl FeiLoopApp {
         }
     }
 
-    /// One button per node type. Right-clicking the canvas offers the same at the cursor.
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
+    /// The node menu on the left: node types by group, zoom, and the graph file.
+    fn side_menu(&mut self, ui: &mut egui::Ui) {
         let mut added = None;
-        ui.horizontal(|ui| {
-            ui.label("Add");
-            for name in editor::node_names() {
-                if ui.button(name).clicked() {
-                    added = Some(name);
+        ui.heading("Nodes");
+        for (group, names) in NODE_GROUPS {
+            ui.label(egui::RichText::new(*group).small().weak());
+            for name in *names {
+                if ui
+                    .add_sized([ui.available_width(), 0.0], egui::Button::new(*name))
+                    .clicked()
+                {
+                    added = Some(*name);
                 }
             }
-            ui.separator();
-            ui.label("Right-click a node to remove it, drag between pins to wire.");
-        });
+            ui.add_space(4.0);
+        }
         if let Some(name) = added {
             let changes = self.editor.add_node(name);
             self.handle(changes);
+        }
+
+        ui.separator();
+        ui.heading("View");
+        ui.horizontal(|ui| {
+            if ui.button("Zoom in").clicked() {
+                self.editor.zoom(1.25);
+            }
+            if ui.button("Zoom out").clicked() {
+                self.editor.zoom(0.8);
+            }
+        });
+        ui.label(
+            egui::RichText::new(
+                "Ctrl + wheel zooms at the pointer. Drag the background to pan. Right-click a \
+                 node to remove it, drag between pins to wire.",
+            )
+            .small()
+            .weak(),
+        );
+
+        ui.separator();
+        ui.heading("File");
+        ui.text_edit_singleline(&mut self.path);
+        ui.horizontal(|ui| {
+            if ui.button("Save").clicked() {
+                self.file_status = Some(self.save());
+            }
+            if ui.button("Load").clicked() {
+                self.file_status = Some(self.load());
+            }
+        });
+        if let Some(status) = &self.file_status {
+            ui.label(egui::RichText::new(status).small());
+        }
+    }
+
+    fn save(&self) -> String {
+        match std::fs::write(&self.path, file::save(self.editor.document())) {
+            Ok(()) => format!("Saved to {}", self.path),
+            Err(error) => format!("Could not save, {error}"),
+        }
+    }
+
+    /// Replaces the graph with the file's, or leaves everything as it was on any error.
+    fn load(&mut self) -> String {
+        let text = match std::fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) => return format!("Could not read the file, {error}"),
+        };
+        match file::load(&text) {
+            Ok(document) => {
+                self.editor = Editor::new(document);
+                self.restart();
+                format!("Loaded {}", self.path)
+            }
+            Err(error) => format!("Not loaded, {error}"),
         }
     }
 
@@ -412,10 +504,14 @@ impl eframe::App for FeiLoopApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("controls").show(ui, |ui| {
-            self.controls(ui);
-            self.toolbar(ui);
-        });
+        egui::Panel::top("controls").show(ui, |ui| self.controls(ui));
+
+        egui::Panel::left("node menu")
+            .resizable(true)
+            .default_size(170.0)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.side_menu(ui));
+            });
 
         // At most 70 % of the height, so the editor can't be pushed out of view.
         let max_plot_height = ui.available_height() * 0.7;
