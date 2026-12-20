@@ -9,6 +9,13 @@ pub enum Signal {
 }
 
 impl Signal {
+    /// False for infinite or NaN values, which mean the simulation has diverged.
+    pub fn is_finite(&self) -> bool {
+        match self {
+            Signal::Scalar(value) => value.is_finite(),
+        }
+    }
+
     pub fn signal_type(&self) -> SignalType {
         match self {
             Signal::Scalar(_) => SignalType::Scalar,

@@ -34,6 +34,9 @@ pub struct LiveDriver {
     history_capacity: usize,
     /// Step cap per `advance` call, `MAX_CATCH_UP / dt`. Fixed, so computed once.
     max_steps_per_advance: usize,
+    /// Index of the first step whose outputs were not all finite. Set once the simulation
+    /// has diverged, and then it stays paused.
+    diverged_at: Option<u64>,
 }
 
 impl LiveDriver {
@@ -50,6 +53,7 @@ impl LiveDriver {
             // Integer division on nanoseconds, so there are no rounding surprises from f64.
             history_capacity: steps_in(history_window, dt),
             max_steps_per_advance: steps_in(MAX_CATCH_UP, dt),
+            diverged_at: None,
         }
     }
 
@@ -67,6 +71,14 @@ impl LiveDriver {
             // Read the index before stepping, because step() increments it at the end.
             let step_index = self.engine.step_index();
             self.engine.step();
+
+            // An infinite or NaN output never recovers and can't be plotted, so stop here
+            // and keep that step out of the history.
+            if !self.engine.signals().iter().all(Signal::is_finite) {
+                self.diverged_at = Some(step_index);
+                self.pause();
+                return steps_run + 1;
+            }
             self.record(step_index);
 
             self.accumulator -= self.dt;
@@ -99,8 +111,17 @@ impl LiveDriver {
         self.accumulator = Duration::ZERO;
     }
 
+    /// Continues stepping, unless the simulation has diverged. Then only a new engine helps.
     pub fn resume(&mut self) {
-        self.paused = false;
+        if self.diverged_at.is_none() {
+            self.paused = false;
+        }
+    }
+
+    /// Simulated time of the step that diverged, if one did.
+    pub fn diverged_at(&self) -> Option<f64> {
+        self.diverged_at
+            .map(|step_index| step_index as f64 * self.engine.dt())
     }
 
     pub fn is_paused(&self) -> bool {
@@ -133,11 +154,13 @@ impl LiveDriver {
     }
 
     /// Replaces the engine after a structural edit. The history and the accumulator start
-    /// fresh, since the old samples belong to a different graph.
+    /// fresh, since the old samples belong to a different graph, and the new engine runs.
     pub fn replace_engine(&mut self, engine: Engine) {
         self.engine = engine;
         self.accumulator = Duration::ZERO;
         self.history.clear();
+        self.diverged_at = None;
+        self.paused = false;
     }
 }
 
@@ -387,5 +410,54 @@ mod tests {
             driver.set_params(0, &NodeSpec::Sum),
             ParamChange::NeedsRestart
         );
+    }
+
+    // ---- Divergence ----
+
+    /// A Source whose output becomes infinite from step 2 on (a step to infinity at 0.02 s).
+    fn diverging_engine() -> Engine {
+        let graph = Graph {
+            nodes: vec![AnyNode::Source(Source::new(SourceParams::Step {
+                offset: 0.0,
+                amplitude: f64::INFINITY,
+                step_time: 0.02,
+            }))],
+            connections: Vec::<Connection>::new(),
+        };
+        Engine::new(validate(graph).expect("valid graph"), DT)
+    }
+
+    #[test]
+    fn diverging_step_pauses_and_stays_out_of_the_history() {
+        let mut driver = LiveDriver::new(diverging_engine(), WINDOW);
+
+        driver.advance(ms(50));
+
+        assert_eq!(step_indices(&driver), vec![0, 1]);
+        assert!(driver.is_paused());
+        assert!((driver.diverged_at().unwrap() - 0.02).abs() < 1e-12);
+    }
+
+    #[test]
+    fn diverged_driver_cannot_resume() {
+        let mut driver = LiveDriver::new(diverging_engine(), WINDOW);
+        driver.advance(ms(50));
+
+        driver.resume();
+
+        assert!(driver.is_paused());
+        assert_eq!(driver.advance(ms(50)), 0);
+    }
+
+    #[test]
+    fn a_new_engine_clears_the_divergence() {
+        let mut driver = LiveDriver::new(diverging_engine(), WINDOW);
+        driver.advance(ms(50));
+
+        driver.replace_engine(engine());
+
+        assert_eq!(driver.diverged_at(), None);
+        assert!(!driver.is_paused());
+        assert_eq!(driver.advance(ms(20)), 2);
     }
 }

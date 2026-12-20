@@ -280,6 +280,15 @@ impl FeiLoopApp {
                 }
                 restart = ui.button("Restart").clicked();
                 ui.label(format!("t = {:.2} s", driver.time()));
+                if let Some(time) = driver.diverged_at() {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        format!(
+                            "The simulation diverged at t = {time:.2} s (a value became infinite). \
+                             Change the gains or parameters, then Restart."
+                        ),
+                    );
+                }
             }
             Run::Invalid(errors) => {
                 ui.vertical(|ui| {
@@ -425,6 +434,8 @@ impl FeiLoopApp {
                         .history_of(line.node, line.port)
                         .filter(|&(time, _)| time >= since)
                         .map(|(time, Signal::Scalar(value))| [time, value])
+                        // egui refuses non-finite points, so never hand it one.
+                        .filter(|point| point.iter().all(|v| v.is_finite()))
                         .collect();
                     Line::new(line.label.as_str(), points)
                 })
@@ -460,6 +471,7 @@ impl FeiLoopApp {
                 .history_of(plant, Plant::OUT_ANGLE)
                 .last()
                 .map(|(_, Signal::Scalar(angle))| angle)
+                .filter(|angle| angle.is_finite())
                 .unwrap_or(0.0);
             ui.label(format!("Plant {}: {:.1}°", number + 1, angle.to_degrees()));
 
