@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use crate::node::{InputKind, InputPort, Inputs, Node, NodeDescriptor, Outputs, StepContext};
+use crate::node::{
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, Outputs, ParamChange, StepContext,
+};
 use crate::signal::SignalType;
 
 /// Marks signals to be plotted. Every wire into `signals` becomes one line.
@@ -24,6 +26,15 @@ impl Viewer {
 
     pub fn new(params: ViewerParams) -> Self {
         Viewer { params }
+    }
+
+    /// The window decides how much history the live driver keeps, so a change needs a
+    /// restart.
+    pub fn set_params(&mut self, params: ViewerParams) -> ParamChange {
+        if params != self.params {
+            return ParamChange::NeedsRestart;
+        }
+        ParamChange::Live
     }
 
     pub fn window(&self) -> Duration {

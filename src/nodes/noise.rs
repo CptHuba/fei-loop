@@ -1,5 +1,6 @@
 use crate::node::{
-    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext,
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange,
+    StepContext,
 };
 use crate::signal::{Signal, SignalType};
 
@@ -35,6 +36,16 @@ impl Noise {
     pub fn new(params: NoiseParams) -> Self {
         let state = Self::initial_state(&params);
         Noise { params, state }
+    }
+
+    /// The standard deviation applies live. A new seed means a new sequence, which only a
+    /// restart can give.
+    pub fn set_params(&mut self, params: NoiseParams) -> ParamChange {
+        if params.seed != self.params.seed {
+            return ParamChange::NeedsRestart;
+        }
+        self.params = params;
+        ParamChange::Live
     }
 
     fn initial_state(params: &NoiseParams) -> NoiseState {
@@ -154,5 +165,25 @@ mod tests {
         node.reset();
 
         assert_eq!(run_single_port(&mut node, &[0.0; 5], 0.1), first);
+    }
+
+    #[test]
+    fn changing_the_seed_needs_a_restart() {
+        let mut node = noise(1.0, 1);
+
+        assert_eq!(
+            node.set_params(NoiseParams {
+                std_dev: 1.0,
+                seed: 2
+            }),
+            ParamChange::NeedsRestart
+        );
+        assert_eq!(
+            node.set_params(NoiseParams {
+                std_dev: 0.5,
+                seed: 1
+            }),
+            ParamChange::Live
+        );
     }
 }

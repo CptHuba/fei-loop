@@ -3,8 +3,9 @@
 //! Every step runs in two phases (ADR 0001): first all nodes compute their outputs,
 //! then all nodes update their state.
 
+use crate::node::ParamChange;
 use crate::node::{Inputs, Outputs, StepContext};
-use crate::nodes::AnyNode;
+use crate::nodes::{AnyNode, NodeSpec};
 use crate::signal::Signal;
 use crate::validator::VerifiedGraph;
 
@@ -121,6 +122,11 @@ impl Engine {
             .iter()
             .map(|&slot| self.signals[slot])
             .collect()
+    }
+
+    /// Changes the parameters of the node at position `node`, between steps.
+    pub fn set_params(&mut self, node: usize, spec: &NodeSpec) -> ParamChange {
+        self.nodes[node].set_params(spec)
     }
 
     /// Fixed time step in seconds.

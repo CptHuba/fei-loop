@@ -89,6 +89,16 @@ pub struct OutputPort {
     pub signal_type: SignalType,
 }
 
+/// What a parameter change needs to take effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamChange {
+    /// Applied to the running node, which keeps its state.
+    Live,
+    /// The node was left unchanged. The graph must be rebuilt and start from its initial
+    /// state for the change to take effect.
+    NeedsRestart,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct StepContext {
     pub step_index: u64,

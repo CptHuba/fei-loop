@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 
 use crate::node::{
-    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext,
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange,
+    StepContext,
 };
 use crate::signal::{Signal, SignalType};
 
@@ -32,6 +33,16 @@ impl Delay {
     pub fn new(params: DelayParams) -> Self {
         let buffer = Self::initial_buffer(&params);
         Delay { params, buffer }
+    }
+
+    /// The initial value takes effect on the next reset. The number of steps sets the
+    /// buffer length, so changing it needs a restart.
+    pub fn set_params(&mut self, params: DelayParams) -> ParamChange {
+        if params.steps != self.params.steps {
+            return ParamChange::NeedsRestart;
+        }
+        self.params = params;
+        ParamChange::Live
     }
 
     fn initial_buffer(params: &DelayParams) -> VecDeque<f64> {
@@ -130,5 +141,38 @@ mod tests {
         };
 
         assert!(validate(graph).is_ok());
+    }
+
+    #[test]
+    fn changing_the_number_of_steps_needs_a_restart() {
+        let mut node = delay(2, 0.0);
+
+        assert_eq!(
+            node.set_params(DelayParams {
+                steps: 3,
+                initial: 0.0
+            }),
+            ParamChange::NeedsRestart
+        );
+        // Left unchanged, so the old 2-step delay still applies.
+        assert_eq!(
+            run_single_port(&mut node, &[1.0, 2.0, 3.0], 0.1),
+            vec![0.0, 0.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn changing_the_initial_value_is_live() {
+        let mut node = delay(1, 0.0);
+
+        assert_eq!(
+            node.set_params(DelayParams {
+                steps: 1,
+                initial: 5.0
+            }),
+            ParamChange::Live
+        );
+        node.reset();
+        assert_eq!(run_single_port(&mut node, &[1.0], 0.1), vec![5.0]);
     }
 }

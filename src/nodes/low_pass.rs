@@ -1,5 +1,6 @@
 use crate::node::{
-    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext,
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange,
+    StepContext,
 };
 use crate::signal::{Signal, SignalType};
 
@@ -31,6 +32,12 @@ impl LowPass {
             params,
             state: None,
         }
+    }
+
+    /// Applies live. The filter continues from its current output.
+    pub fn set_params(&mut self, params: LowPassParams) -> ParamChange {
+        self.params = params;
+        ParamChange::Live
     }
 
     fn filtered(&self, input: f64, dt: f64) -> f64 {

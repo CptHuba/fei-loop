@@ -1,4 +1,4 @@
-use crate::node::{Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext};
+use crate::node::{Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange, StepContext};
 use crate::signal::{Signal, SignalType};
 
 #[derive(Debug)]
@@ -29,6 +29,12 @@ impl Source {
 
     pub fn new(params: SourceParams) -> Self {
         Source { params }
+    }
+
+    /// Applies live, including a change of mode, since a Source has no state.
+    pub fn set_params(&mut self, params: SourceParams) -> ParamChange {
+        self.params = params;
+        ParamChange::Live
     }
 }
 

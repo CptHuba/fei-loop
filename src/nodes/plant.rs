@@ -1,5 +1,6 @@
 use crate::node::{
-    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext,
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange,
+    StepContext,
 };
 use crate::signal::{Signal, SignalType};
 
@@ -34,6 +35,13 @@ impl Plant {
     pub fn new(params: PlantParams) -> Self {
         let state = Self::initial_state(&params);
         Plant { params, state }
+    }
+
+    /// Inertia and damping apply live. The initial angle and rate take effect on the next
+    /// reset, since the current motion is kept.
+    pub fn set_params(&mut self, params: PlantParams) -> ParamChange {
+        self.params = params;
+        ParamChange::Live
     }
 
     fn initial_state(params: &PlantParams) -> PlantState {

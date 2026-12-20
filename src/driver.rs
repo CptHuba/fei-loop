@@ -7,6 +7,8 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::engine::Engine;
+use crate::node::ParamChange;
+use crate::nodes::NodeSpec;
 use crate::signal::Signal;
 
 /// At most this much simulated time per `advance` call. Time beyond it is dropped, so a stall
@@ -122,6 +124,12 @@ impl LiveDriver {
     /// Simulated time in seconds at which the next step runs.
     pub fn time(&self) -> f64 {
         self.engine.step_index() as f64 * self.engine.dt()
+    }
+
+    /// Changes a node's parameters while running. Calls happen between `advance` calls, which
+    /// is always a step boundary.
+    pub fn set_params(&mut self, node: usize, spec: &NodeSpec) -> ParamChange {
+        self.engine.set_params(node, spec)
     }
 
     /// Replaces the engine after a structural edit. The history and the accumulator start
@@ -335,6 +343,49 @@ mod tests {
             (driver.time() - 0.03).abs() < 1e-12,
             "time = {}",
             driver.time()
+        );
+    }
+
+    // ---- Live parameter changes ----
+
+    #[test]
+    fn live_parameter_change_shows_up_in_the_next_steps() {
+        // Constant source 2.0 changed to 7.0 between frames, without a restart.
+        let graph = Graph {
+            nodes: vec![AnyNode::Source(Source::new(SourceParams::Constant {
+                value: 2.0,
+            }))],
+            connections: Vec::<Connection>::new(),
+        };
+        let mut driver = LiveDriver::new(
+            Engine::new(validate(graph).expect("valid graph"), DT),
+            ms(1000),
+        );
+        driver.advance(ms(20));
+
+        let change = driver.set_params(0, &NodeSpec::Source(SourceParams::Constant { value: 7.0 }));
+        driver.advance(ms(20));
+
+        assert_eq!(change, ParamChange::Live);
+        let values: Vec<Signal> = driver.history().iter().map(|s| s.signals[0]).collect();
+        assert_eq!(
+            values,
+            vec![
+                Signal::Scalar(2.0),
+                Signal::Scalar(2.0),
+                Signal::Scalar(7.0),
+                Signal::Scalar(7.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn parameters_of_another_node_type_need_a_restart() {
+        let mut driver = driver();
+
+        assert_eq!(
+            driver.set_params(0, &NodeSpec::Sum),
+            ParamChange::NeedsRestart
         );
     }
 }

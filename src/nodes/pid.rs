@@ -1,5 +1,6 @@
 use crate::node::{
-    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext,
+    InputKind, InputPort, Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange,
+    StepContext,
 };
 use crate::signal::{Signal, SignalType};
 
@@ -75,6 +76,13 @@ impl Pid {
             params,
             state: Self::initial_state(),
         }
+    }
+
+    /// All parameters apply live. The integral and previous measurement are kept, so a gain
+    /// change doesn't restart the controller.
+    pub fn set_params(&mut self, params: PidParams) -> ParamChange {
+        self.params = params;
+        ParamChange::Live
     }
 
     fn initial_state() -> PidState {
@@ -388,5 +396,27 @@ mod tests {
         assert!(OutputLimits::new(0.5, 0.5).is_ok());
         assert!(OutputLimits::new(1.0, -1.0).is_err());
         assert!(OutputLimits::new(f64::NAN, 1.0).is_err());
+    }
+
+    // ---- Live parameter changes ----
+
+    #[test]
+    fn gain_change_keeps_the_integral() {
+        // After 3 steps of error 1 the integral is 0.3. Doubling ki live continues from it:
+        // the next command is 2 * (0.3 + 0.1) = 0.8, not a restart from 0.
+        let mut pid = pid(0.0, 1.0, 0.0);
+        for k in 0..3 {
+            step(&mut pid, k, 1.0, 0.0);
+        }
+
+        let change = pid.set_params(PidParams {
+            kp: 0.0,
+            ki: 2.0,
+            kd: 0.0,
+            output_limits: None,
+        });
+
+        assert_eq!(change, ParamChange::Live);
+        assert_close(step(&mut pid, 3, 1.0, 0.0).0, 0.8);
     }
 }

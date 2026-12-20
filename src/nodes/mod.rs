@@ -7,7 +7,7 @@ pub mod source;
 pub mod sum;
 pub mod viewer;
 
-use crate::node::{Inputs, Node, NodeDescriptor, Outputs, StepContext};
+use crate::node::{Inputs, Node, NodeDescriptor, Outputs, ParamChange, StepContext};
 
 /// A node's description, meaning its type and parameters without any runtime state.
 ///
@@ -105,6 +105,22 @@ impl AnyNode {
             AnyNode::Source(node) => node.reset(),
             AnyNode::Sum(node) => node.reset(),
             AnyNode::Viewer(node) => node.reset(),
+        }
+    }
+
+    /// Applies `spec`'s parameters between steps. A spec of a different node type changes
+    /// nothing and needs a restart.
+    pub fn set_params(&mut self, spec: &NodeSpec) -> ParamChange {
+        match (self, spec) {
+            (AnyNode::Delay(node), NodeSpec::Delay(p)) => node.set_params(p.clone()),
+            (AnyNode::LowPass(node), NodeSpec::LowPass(p)) => node.set_params(p.clone()),
+            (AnyNode::Noise(node), NodeSpec::Noise(p)) => node.set_params(p.clone()),
+            (AnyNode::Pid(node), NodeSpec::Pid(p)) => node.set_params(p.clone()),
+            (AnyNode::Plant(node), NodeSpec::Plant(p)) => node.set_params(p.clone()),
+            (AnyNode::Source(node), NodeSpec::Source(p)) => node.set_params(p.clone()),
+            (AnyNode::Sum(_), NodeSpec::Sum) => ParamChange::Live,
+            (AnyNode::Viewer(node), NodeSpec::Viewer(p)) => node.set_params(p.clone()),
+            _ => ParamChange::NeedsRestart,
         }
     }
 
