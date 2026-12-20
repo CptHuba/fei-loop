@@ -1,6 +1,6 @@
 # ADR 0004: GUI Technology
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-20
 
 ## Problem

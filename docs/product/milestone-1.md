@@ -195,4 +195,4 @@ Product requirements that raise design questions. Each is a candidate ADR. Statu
    one way (engine → validator → graph → nodes → node, signal). The binary, still a
    placeholder, is a separate crate and can only use the library's public API.*
 8. **GUI technology.** Which GUI/rendering stack, given Linux + Windows and live plotting?
-   *Open; next ADR after the PID node.*
+   *Decided in [ADR 0004](../adr/0004-gui-technology.md).*
