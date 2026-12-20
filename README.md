@@ -4,6 +4,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 [![Rust edition 2024](https://img.shields.io/badge/rust-edition%202024-orange?logo=rust)](https://doc.rust-lang.org/edition-guide/rust-2024/)
 [![Status: early development](https://img.shields.io/badge/status-early%20development-yellow)](#progress)
+[![Claude](https://img.shields.io/badge/AI%20assisted-Claude-D97757)](https://claude.ai/)
 
 **A signal-flow workbench for designing and tuning flight controllers, written in Rust.**
 
