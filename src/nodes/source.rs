@@ -1,4 +1,4 @@
-use crate::node::{Node, NodeDescriptor, OutputPort, StepContext};
+use crate::node::{Inputs, Node, NodeDescriptor, OutputPort, Outputs, StepContext};
 use crate::signal::{Signal, SignalType};
 
 #[derive(Debug)]
@@ -33,10 +33,10 @@ impl Source {
 }
 
 impl Node for Source {
-    fn compute_outputs(&self, _inputs: &[Signal], ctx: &StepContext, outputs: &mut [Signal]) {
+    fn compute_outputs(&self, _inputs: &Inputs, ctx: &StepContext, outputs: &mut Outputs) {
         match self.params {
             SourceParams::Constant { value } => {
-                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
+                outputs.set(Self::OUT_VALUE, Signal::Scalar(value));
             }
             SourceParams::Step {
                 offset,
@@ -48,7 +48,7 @@ impl Node for Source {
                 } else {
                     offset + amplitude
                 };
-                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
+                outputs.set(Self::OUT_VALUE, Signal::Scalar(value));
             }
             SourceParams::Sine {
                 offset,
@@ -58,7 +58,7 @@ impl Node for Source {
                 // No phase, since that would just add clutter to the ui later.
                 let value = offset
                     + amplitude * f64::sin(2.0 * std::f64::consts::PI * frequency_hz * ctx.time());
-                outputs[Self::OUT_VALUE] = Signal::Scalar(value);
+                outputs.set(Self::OUT_VALUE, Signal::Scalar(value));
             }
         }
     }
@@ -81,9 +81,12 @@ mod tests {
 
     /// Samples the source's output at time `step_index * dt`.
     fn value_at(source: &Source, step_index: u64, dt: f64) -> f64 {
-        let mut outputs = [Signal::Scalar(0.0); 1];
+        let mut outputs = [Signal::Scalar(0.0)];
+        let mut output_view = Outputs::new(&mut outputs);
         let ctx = StepContext { step_index, dt };
-        source.compute_outputs(&[], &ctx, &mut outputs);
+        // No input ports, no values, and port_starts holds only the total (0).
+        source.compute_outputs(&Inputs::new(&[], &[0]), &ctx, &mut output_view);
+        // output_view is not used anymore, so its borrow has ended and outputs can be read.
         let Signal::Scalar(value) = outputs[Source::OUT_VALUE];
         value
     }

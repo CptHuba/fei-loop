@@ -3,7 +3,7 @@
 //! Every step runs in two phases (ADR 0001): first all nodes compute their outputs,
 //! then all nodes update their state.
 
-use crate::node::StepContext;
+use crate::node::{Inputs, Outputs, StepContext};
 use crate::nodes::AnyNode;
 use crate::signal::Signal;
 use crate::validator::VerifiedGraph;
@@ -17,8 +17,12 @@ pub struct Engine {
     /// the end. Node `i`'s outputs are `output_offsets[i]..output_offsets[i + 1]`.
     /// E.g. Source (1 output) then Plant (2 outputs) gives `[0, 1, 3]`.
     output_offsets: Vec<usize>,
-    /// For each node, the `signals` index each of its inputs reads from.
+    /// For each node, the `signals` index of every wire into it, grouped by input port and in
+    /// connection order within a port.
     input_sources: Vec<Vec<usize>>,
+    /// For each node, where each input port starts in `input_sources[node]`, plus the total
+    /// at the end. Same layout as `Inputs`. Fixed for the engine's lifetime.
+    input_port_starts: Vec<Vec<usize>>,
     /// Execution order for the output phase.
     order: Vec<usize>,
     step_index: u64,
@@ -41,16 +45,31 @@ impl Engine {
 
         let signals = vec![Signal::Scalar(0.0); total_outputs];
 
-        // Unconnected inputs keep 0 and read signals[0].
-        let mut input_sources: Vec<Vec<usize>> = graph
+        // Bucket every wire by (node, input port), keeping connection order within a port.
+        let mut wires: Vec<Vec<Vec<usize>>> = graph
             .nodes
             .iter()
-            .map(|node| vec![0; node.describe().inputs.len()])
+            .map(|node| vec![Vec::new(); node.describe().inputs.len()])
             .collect();
 
         for conn in &graph.connections {
-            input_sources[conn.to_node][conn.to_input] =
-                output_offsets[conn.from_node] + conn.from_output;
+            wires[conn.to_node][conn.to_input]
+                .push(output_offsets[conn.from_node] + conn.from_output);
+        }
+
+        // Flatten each node's buckets into one list plus port starts (the Inputs layout).
+        let mut input_sources = Vec::with_capacity(wires.len());
+        let mut input_port_starts = Vec::with_capacity(wires.len());
+        for ports in wires {
+            let mut sources = Vec::new();
+            let mut starts = Vec::with_capacity(ports.len() + 1);
+            for port in ports {
+                starts.push(sources.len());
+                sources.extend(port);
+            }
+            starts.push(sources.len());
+            input_sources.push(sources);
+            input_port_starts.push(starts);
         }
 
         Engine {
@@ -58,6 +77,7 @@ impl Engine {
             signals,
             output_offsets,
             input_sources,
+            input_port_starts,
             order,
             step_index: 0,
             dt,
@@ -72,16 +92,20 @@ impl Engine {
 
         // Output phase
         for &i in &self.order {
-            let inputs = self.gather_inputs(i);
+            let values = self.gather_inputs(i);
+            let inputs = Inputs::new(&values, &self.input_port_starts[i]);
             let start = self.output_offsets[i];
             let end = self.output_offsets[i + 1];
-            self.nodes[i].compute_outputs(&inputs, &ctx, &mut self.signals[start..end]);
+            // Borrows different fields: input_port_starts (shared) and signals (mutable).
+            let mut outputs = Outputs::new(&mut self.signals[start..end]);
+            self.nodes[i].compute_outputs(&inputs, &ctx, &mut outputs);
         }
 
         // Update phase
         // signals doesn't change anymore here, so order doesn't matter.
         for i in 0..self.nodes.len() {
-            let inputs = self.gather_inputs(i);
+            let values = self.gather_inputs(i);
+            let inputs = Inputs::new(&values, &self.input_port_starts[i]);
             self.nodes[i].update(&inputs, &ctx);
         }
 
@@ -89,7 +113,7 @@ impl Engine {
         self.step_index += 1;
     }
 
-    /// Copies the current input values of node `i` out of `signals`.
+    /// Copies the current input values of node `i` out of `signals`, grouped by port.
     ///
     /// Both phases read inputs through here, so they always see the same values. Copying
     /// is needed because a node can't borrow `signals` as input and output at once.

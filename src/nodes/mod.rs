@@ -1,8 +1,7 @@
 pub mod plant;
 pub mod source;
 
-use crate::node::{Node, NodeDescriptor, StepContext};
-use crate::signal::Signal;
+use crate::node::{Inputs, Node, NodeDescriptor, Outputs, StepContext};
 
 /// A wrapper around all node types, to conveniently store in contiguous memory
 #[derive(Debug)]
@@ -12,14 +11,14 @@ pub enum AnyNode {
 }
 
 impl AnyNode {
-    pub fn compute_outputs(&self, inputs: &[Signal], ctx: &StepContext, outputs: &mut [Signal]) {
+    pub fn compute_outputs(&self, inputs: &Inputs, ctx: &StepContext, outputs: &mut Outputs) {
         match self {
             AnyNode::Plant(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Source(node) => node.compute_outputs(inputs, ctx, outputs),
         }
     }
 
-    pub fn update(&mut self, inputs: &[Signal], ctx: &StepContext) {
+    pub fn update(&mut self, inputs: &Inputs, ctx: &StepContext) {
         match self {
             AnyNode::Plant(node) => node.update(inputs, ctx),
             AnyNode::Source(node) => node.update(inputs, ctx),
