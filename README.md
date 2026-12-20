@@ -78,7 +78,7 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 
 **Application**
 - [x] Live real-time driver
-- [ ] Node editor
+- [x] Node editor: add, remove and wire nodes (parameter editing still to come)
 - [x] First live plot (setpoint, angle and command of a fixed closed loop)
 - [x] Live signal plots from Viewer nodes
 - [ ] 2D plant view
@@ -92,7 +92,7 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 Requires a recent stable Rust toolchain (edition 2024).
 
 ```sh
-cargo run -p fei-loop-app       # start the app (live plot of a closed loop)
+cargo run -p fei-loop-app       # start the app (node editor with live plots)
 cargo build                     # build the core library
 cargo test                      # run the core tests (no GUI is built)
 cargo fmt --all --check         # check formatting

@@ -1,0 +1,295 @@
+//! The node editor. snarl draws the graph, but the core `Document` is the only truth.
+//!
+//! User actions in snarl become `Edit`s instead of changing snarl's graph directly. They are
+//! applied to the document, and snarl is then updated to match. Node positions are layout
+//! that snarl owns, and they are copied into the document before every edit.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use eframe::egui;
+use egui_snarl::ui::{PinInfo, SnarlPin, SnarlViewer, SnarlWidget};
+use egui_snarl::{InPin, InPinId, NodeId as SnarlId, OutPin, OutPinId, Snarl};
+
+use fei_loop::document::{Document, Edit, NodeId, Position, Wire};
+use fei_loop::nodes::NodeSpec;
+use fei_loop::nodes::pid::PidParams;
+use fei_loop::nodes::plant::PlantParams;
+use fei_loop::nodes::source::SourceParams;
+use fei_loop::nodes::viewer::ViewerParams;
+
+pub struct Editor {
+    document: Document,
+    snarl: Snarl<NodeId>,
+    /// Where each document node is in snarl, so applied edits can be mirrored there.
+    snarl_ids: HashMap<NodeId, SnarlId>,
+}
+
+impl Editor {
+    /// An editor showing `document`, with snarl built from it once.
+    pub fn new(document: Document) -> Self {
+        let mut editor = Editor {
+            document: Document::new(),
+            snarl: Snarl::new(),
+            snarl_ids: HashMap::new(),
+        };
+        // Replaying the document through edits keeps one way of filling snarl.
+        for id in document.node_ids() {
+            let spec = document.spec(id).expect("listed id").clone();
+            let position = document.position(id).expect("listed id");
+            editor.apply(Edit::AddNode { id, spec, position });
+        }
+        for &wire in document.wires() {
+            editor.apply(Edit::Connect(wire));
+        }
+        editor
+    }
+
+    pub fn document(&self) -> &Document {
+        &self.document
+    }
+
+    /// Draws the editor and applies what the user did. Returns true if the graph's
+    /// structure changed, so the caller can rebuild the engine.
+    pub fn show(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut edits = Vec::new();
+        let mut viewer = EditorViewer {
+            document: &mut self.document,
+            edits: &mut edits,
+        };
+        SnarlWidget::new()
+            .id_salt("editor")
+            .show(&mut self.snarl, &mut viewer, ui);
+
+        self.copy_positions_to_document();
+
+        let mut changed = false;
+        for edit in edits {
+            changed |= self.apply(edit);
+        }
+        changed
+    }
+
+    /// Applies `edit` to the document, and on success mirrors it into snarl. Returns whether
+    /// it was applied. A rejected edit (e.g. a duplicate wire) changes neither.
+    fn apply(&mut self, edit: Edit) -> bool {
+        if self.document.apply(edit.clone()).is_err() {
+            return false;
+        }
+        match edit {
+            Edit::AddNode { id, position, .. } | Edit::RestoreNode { id, position, .. } => {
+                let snarl_id = self
+                    .snarl
+                    .insert_node(egui::pos2(position.x, position.y), id);
+                self.snarl_ids.insert(id, snarl_id);
+            }
+            Edit::RemoveNode { id } => {
+                if let Some(snarl_id) = self.snarl_ids.remove(&id) {
+                    self.snarl.remove_node(snarl_id); // also drops its wires in snarl
+                }
+            }
+            Edit::Connect(wire) => {
+                let (from, to) = self.pins(wire);
+                self.snarl.connect(from, to);
+            }
+            Edit::Disconnect(wire) => {
+                let (from, to) = self.pins(wire);
+                self.snarl.disconnect(from, to);
+            }
+            Edit::SetParameters { .. } => {}
+        }
+        true
+    }
+
+    fn pins(&self, wire: Wire) -> (OutPinId, InPinId) {
+        (
+            OutPinId {
+                node: self.snarl_ids[&wire.from],
+                output: wire.from_output,
+            },
+            InPinId {
+                node: self.snarl_ids[&wire.to],
+                input: wire.to_input,
+            },
+        )
+    }
+
+    /// Positions belong to snarl while editing. Copying them keeps the document current, so
+    /// a removal records where the node was.
+    fn copy_positions_to_document(&mut self) {
+        for node in self.snarl.nodes_info() {
+            let position = Position {
+                x: node.pos.x,
+                y: node.pos.y,
+            };
+            self.document.set_position(node.value, position);
+        }
+    }
+}
+
+/// Answers snarl's questions from the document and records user actions as edits.
+struct EditorViewer<'a> {
+    document: &'a mut Document,
+    edits: &'a mut Vec<Edit>,
+}
+
+impl EditorViewer<'_> {
+    fn spec(&self, id: NodeId) -> &NodeSpec {
+        self.document
+            .spec(id)
+            .expect("snarl only shows document nodes")
+    }
+
+    fn wire(&self, from: OutPinId, to: InPinId, snarl: &Snarl<NodeId>) -> Wire {
+        Wire {
+            from: snarl[from.node],
+            from_output: from.output,
+            to: snarl[to.node],
+            to_input: to.input,
+        }
+    }
+}
+
+impl SnarlViewer<NodeId> for EditorViewer<'_> {
+    fn title(&mut self, node: &NodeId) -> String {
+        self.spec(*node).describe().type_name.to_string()
+    }
+
+    fn inputs(&mut self, node: &NodeId) -> usize {
+        self.spec(*node).describe().inputs.len()
+    }
+
+    fn outputs(&mut self, node: &NodeId) -> usize {
+        self.spec(*node).describe().outputs.len()
+    }
+
+    fn show_input(
+        &mut self,
+        pin: &InPin,
+        ui: &mut egui::Ui,
+        snarl: &mut Snarl<NodeId>,
+    ) -> impl SnarlPin + 'static {
+        let port = &self.spec(snarl[pin.id.node]).describe().inputs[pin.id.input];
+        ui.label(port.name);
+        PinInfo::circle()
+    }
+
+    fn show_output(
+        &mut self,
+        pin: &OutPin,
+        ui: &mut egui::Ui,
+        snarl: &mut Snarl<NodeId>,
+    ) -> impl SnarlPin + 'static {
+        let port = &self.spec(snarl[pin.id.node]).describe().outputs[pin.id.output];
+        ui.label(port.name);
+        PinInfo::circle()
+    }
+
+    // Every hook that would change snarl's wires is overridden to record an edit instead.
+
+    fn connect(&mut self, from: &OutPin, to: &InPin, snarl: &mut Snarl<NodeId>) {
+        let wire = self.wire(from.id, to.id, snarl);
+        self.edits.push(Edit::Connect(wire));
+    }
+
+    fn disconnect(&mut self, from: &OutPin, to: &InPin, snarl: &mut Snarl<NodeId>) {
+        let wire = self.wire(from.id, to.id, snarl);
+        self.edits.push(Edit::Disconnect(wire));
+    }
+
+    fn drop_outputs(&mut self, pin: &OutPin, snarl: &mut Snarl<NodeId>) {
+        for &remote in &pin.remotes {
+            let wire = self.wire(pin.id, remote, snarl);
+            self.edits.push(Edit::Disconnect(wire));
+        }
+    }
+
+    fn drop_inputs(&mut self, pin: &InPin, snarl: &mut Snarl<NodeId>) {
+        for &remote in &pin.remotes {
+            let wire = self.wire(remote, pin.id, snarl);
+            self.edits.push(Edit::Disconnect(wire));
+        }
+    }
+
+    fn has_graph_menu(&mut self, _pos: egui::Pos2, _snarl: &mut Snarl<NodeId>) -> bool {
+        true
+    }
+
+    fn show_graph_menu(&mut self, pos: egui::Pos2, ui: &mut egui::Ui, _snarl: &mut Snarl<NodeId>) {
+        ui.label("Add node");
+        for (name, spec) in default_specs() {
+            if ui.button(name).clicked() {
+                let id = self.document.allocate_id();
+                let position = Position { x: pos.x, y: pos.y };
+                self.edits.push(Edit::AddNode { id, spec, position });
+                ui.close();
+            }
+        }
+    }
+
+    fn has_node_menu(&mut self, _node: &NodeId) -> bool {
+        true
+    }
+
+    fn show_node_menu(
+        &mut self,
+        node: SnarlId,
+        _inputs: &[InPin],
+        _outputs: &[OutPin],
+        ui: &mut egui::Ui,
+        snarl: &mut Snarl<NodeId>,
+    ) {
+        if ui.button("Remove").clicked() {
+            self.edits.push(Edit::RemoveNode { id: snarl[node] });
+            ui.close();
+        }
+    }
+}
+
+/// The nodes the add menu offers, with starting parameters.
+fn default_specs() -> Vec<(&'static str, NodeSpec)> {
+    vec![
+        (
+            "Source",
+            NodeSpec::Source(SourceParams::Step {
+                offset: 0.0,
+                amplitude: 1.0,
+                step_time: 1.0,
+            }),
+        ),
+        (
+            "PID",
+            NodeSpec::Pid(PidParams {
+                kp: 8.0,
+                ki: 2.0,
+                kd: 4.0,
+                output_limits: None,
+            }),
+        ),
+        (
+            "Plant",
+            NodeSpec::Plant(PlantParams {
+                inertia: 1.0,
+                damping: 1.0,
+                initial_angle: 0.0,
+                initial_rate: 0.0,
+            }),
+        ),
+        ("Sum", NodeSpec::Sum),
+        (
+            "Viewer",
+            NodeSpec::Viewer(ViewerParams {
+                window: Duration::from_secs(10),
+            }),
+        ),
+    ]
+}
+
+/// A starting spec by its menu name, for building the demo document.
+pub fn default_spec(name: &str) -> NodeSpec {
+    default_specs()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, spec)| spec)
+        .expect("known node name")
+}
