@@ -110,6 +110,20 @@ impl LiveDriver {
         &self.history
     }
 
+    /// The recorded values of output `port` of `node`, as (simulated time, value), oldest first.
+    pub fn history_of(&self, node: usize, port: usize) -> impl Iterator<Item = (f64, Signal)> + '_ {
+        let index = self.engine.signal_index(node, port);
+        let dt = self.engine.dt();
+        self.history
+            .iter()
+            .map(move |sample| (sample.step_index as f64 * dt, sample.signals[index]))
+    }
+
+    /// Simulated time in seconds at which the next step runs.
+    pub fn time(&self) -> f64 {
+        self.engine.step_index() as f64 * self.engine.dt()
+    }
+
     /// Replaces the engine after a structural edit. The history and the accumulator start
     /// fresh, since the old samples belong to a different graph.
     pub fn replace_engine(&mut self, engine: Engine) {
@@ -291,5 +305,36 @@ mod tests {
 
         let live: Vec<Signal> = driver.history().iter().map(|s| s.signals[0]).collect();
         assert_eq!(live, expected);
+    }
+
+    // ---- Reading series ----
+
+    #[test]
+    fn history_of_one_output_gives_time_and_value_per_step() {
+        let mut driver = driver();
+        driver.advance(ms(30));
+
+        let series: Vec<(f64, Signal)> = driver.history_of(0, Source::OUT_VALUE).collect();
+
+        assert_eq!(
+            series,
+            vec![
+                (0.0, Signal::Scalar(0.0)),
+                (0.01, Signal::Scalar(0.0)),
+                (0.02, Signal::Scalar(1.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn time_is_the_simulated_time_of_the_next_step() {
+        let mut driver = driver();
+        driver.advance(ms(30));
+
+        assert!(
+            (driver.time() - 0.03).abs() < 1e-12,
+            "time = {}",
+            driver.time()
+        );
     }
 }

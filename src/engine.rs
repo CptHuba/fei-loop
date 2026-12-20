@@ -141,6 +141,16 @@ impl Engine {
 
     /// Value of an output from the last step's output phase.
     pub fn output(&self, node: usize, port: usize) -> Signal {
-        self.signals[self.output_offsets[node] + port]
+        self.signals[self.signal_index(node, port)]
+    }
+
+    /// Position of output `port` of `node` in the signal table.
+    pub(crate) fn signal_index(&self, node: usize, port: usize) -> usize {
+        let start = self.output_offsets[node];
+        debug_assert!(
+            start + port < self.output_offsets[node + 1],
+            "node {node} has no output port {port}"
+        );
+        start + port
     }
 }
