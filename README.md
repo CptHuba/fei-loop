@@ -67,7 +67,8 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Source node (constant, step, sine)
 - [x] Sum node (plus and minus ports)
 - [x] PID node (anti-windup, derivative on measurement)
-- [ ] Remaining nodes: Noise, Low-pass, Delay, Viewer
+- [x] Viewer node (plots come from the graph)
+- [ ] Remaining nodes: Noise, Low-pass, Delay
 - [ ] Graph model: nodes, connections, node ids
 - [x] Validator: connections, wire counts, execution order, algebraic loops (signal type
   check deferred to milestone 2)
@@ -79,7 +80,8 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Live real-time driver
 - [ ] Node editor
 - [x] First live plot (setpoint, angle and command of a fixed closed loop)
-- [ ] Live signal plots from Viewer nodes, and the 2D plant view
+- [x] Live signal plots from Viewer nodes
+- [ ] 2D plant view
 
 **Platforms**
 - [x] Linux

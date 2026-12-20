@@ -1,4 +1,5 @@
-//! fei-loop desktop app. For now a single window with a live plot of one closed loop.
+//! fei-loop desktop app. For now a single window with live plots of one closed loop.
+//! Every Viewer node in the graph gets one plot, with one line per wire into it.
 
 use std::time::{Duration, Instant};
 
@@ -12,16 +13,19 @@ use fei_loop::nodes::AnyNode;
 use fei_loop::nodes::pid::{Pid, PidParams};
 use fei_loop::nodes::plant::{Plant, PlantParams};
 use fei_loop::nodes::source::{Source, SourceParams};
+use fei_loop::nodes::viewer::{Viewer, ViewerParams};
 use fei_loop::signal::Signal;
 use fei_loop::validator;
 
 const DT: f64 = 0.01;
-const HISTORY_WINDOW: Duration = Duration::from_secs(10);
+/// History kept when the graph has no Viewer.
+const DEFAULT_HISTORY_WINDOW: Duration = Duration::from_secs(10);
 
 // Node positions in the demo graph.
 const SOURCE: usize = 0;
 const PID: usize = 1;
 const PLANT: usize = 2;
+const VIEWER: usize = 3;
 
 fn main() -> eframe::Result {
     eframe::run_native(
@@ -31,8 +35,9 @@ fn main() -> eframe::Result {
     )
 }
 
-/// Setpoint steps to 1 rad after 1 s, a PID holds the Plant's angle on it.
-fn closed_loop_engine() -> Engine {
+/// Setpoint steps to 1 rad after 1 s, a PID holds the Plant's angle on it, and a Viewer
+/// shows setpoint, angle and command.
+fn closed_loop_graph() -> Graph {
     let wire = |from_node, from_output, to_node, to_input| Connection {
         from_node,
         from_output,
@@ -40,7 +45,7 @@ fn closed_loop_engine() -> Engine {
         to_input,
     };
 
-    let graph = Graph {
+    Graph {
         nodes: vec![
             AnyNode::Source(Source::new(SourceParams::Step {
                 offset: 0.0,
@@ -59,39 +64,113 @@ fn closed_loop_engine() -> Engine {
                 initial_angle: 0.0,
                 initial_rate: 0.0,
             })),
+            AnyNode::Viewer(Viewer::new(ViewerParams {
+                window: Duration::from_secs(10),
+            })),
         ],
         connections: vec![
             wire(SOURCE, Source::OUT_VALUE, PID, Pid::IN_SETPOINT),
             wire(PLANT, Plant::OUT_ANGLE, PID, Pid::IN_MEASUREMENT),
             wire(PID, Pid::OUT_COMMAND, PLANT, Plant::IN_ACTUATOR),
+            wire(SOURCE, Source::OUT_VALUE, VIEWER, Viewer::IN_SIGNALS),
+            wire(PLANT, Plant::OUT_ANGLE, VIEWER, Viewer::IN_SIGNALS),
+            wire(PID, Pid::OUT_COMMAND, VIEWER, Viewer::IN_SIGNALS),
         ],
-    };
+    }
+}
+
+/// What one Viewer shows. Taken from the graph before it is handed to the validator.
+struct ViewerPlot {
+    window: Duration,
+    lines: Vec<PlotLine>,
+}
+
+/// One wire into a Viewer, which is one line in its plot.
+struct PlotLine {
+    /// Named after where the wire comes from, e.g. "Plant.angle".
+    label: String,
+    node: usize,
+    port: usize,
+}
+
+fn viewer_plots(graph: &Graph) -> Vec<ViewerPlot> {
+    graph
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| match node {
+            AnyNode::Viewer(viewer) => Some(ViewerPlot {
+                window: viewer.window(),
+                lines: lines_into(graph, index),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The wires into `viewer`, in connection order. Wires from missing nodes or ports are
+/// skipped, since the validator reports them anyway.
+fn lines_into(graph: &Graph, viewer: usize) -> Vec<PlotLine> {
+    graph
+        .connections
+        .iter()
+        .filter(|c| c.to_node == viewer && c.to_input == Viewer::IN_SIGNALS)
+        .filter_map(|c| {
+            let source = graph.nodes.get(c.from_node)?.describe();
+            let output = source.outputs.get(c.from_output)?;
+            Some(PlotLine {
+                label: format!("{}.{}", source.type_name, output.name),
+                node: c.from_node,
+                port: c.from_output,
+            })
+        })
+        .collect()
+}
+
+/// Builds the driver for `graph`, keeping enough history for its widest Viewer.
+fn start(graph: Graph) -> (LiveDriver, Vec<ViewerPlot>) {
+    let plots = viewer_plots(&graph);
+    let history_window = plots
+        .iter()
+        .map(|plot| plot.window)
+        .max()
+        .unwrap_or(DEFAULT_HISTORY_WINDOW);
 
     let verified = validator::validate(graph).expect("the demo graph is valid");
-    Engine::new(verified, DT)
+    let driver = LiveDriver::new(Engine::new(verified, DT), history_window);
+    (driver, plots)
 }
 
 struct FeiLoopApp {
     driver: LiveDriver,
+    plots: Vec<ViewerPlot>,
     last_frame: Instant,
 }
 
 impl FeiLoopApp {
     fn new() -> Self {
+        let (driver, plots) = start(closed_loop_graph());
         FeiLoopApp {
-            driver: LiveDriver::new(closed_loop_engine(), HISTORY_WINDOW),
+            driver,
+            plots,
             last_frame: Instant::now(),
         }
     }
 
-    /// One plot line for output `port` of `node`.
-    fn line(&self, name: &str, node: usize, port: usize) -> Line<'static> {
-        let points: Vec<[f64; 2]> = self
-            .driver
-            .history_of(node, port)
+    fn restart(&mut self) {
+        let (driver, plots) = start(closed_loop_graph());
+        self.driver = driver;
+        self.plots = plots;
+    }
+
+    /// The points of one line, limited to the last `window` of simulated time.
+    fn points(&self, line: &PlotLine, window: Duration) -> Vec<[f64; 2]> {
+        let since = self.driver.time() - window.as_secs_f64();
+        self.driver
+            .history_of(line.node, line.port)
+            .filter(|&(time, _)| time >= since)
             .map(|(time, Signal::Scalar(value))| [time, value])
-            .collect();
-        Line::new(name, points)
+            .collect()
     }
 }
 
@@ -124,25 +203,34 @@ impl eframe::App for FeiLoopApp {
                     }
                 }
                 if ui.button("Restart").clicked() {
-                    self.driver.replace_engine(closed_loop_engine());
+                    self.restart();
                 }
                 ui.label(format!("t = {:.2} s", self.driver.time()));
             });
         });
 
         egui::CentralPanel::default().show(ui, |ui| {
-            let setpoint = self.line("setpoint", SOURCE, Source::OUT_VALUE);
-            let angle = self.line("angle", PLANT, Plant::OUT_ANGLE);
-            let command = self.line("command", PID, Pid::OUT_COMMAND);
+            // Viewers share the height equally, stacked from top to bottom.
+            let count = self.plots.len().max(1) as f32;
+            let height = ui.available_height() / count;
 
-            Plot::new("signals")
-                .legend(Legend::default())
-                .x_axis_label("time [s]")
-                .show(ui, |plot| {
-                    plot.line(setpoint);
-                    plot.line(angle);
-                    plot.line(command);
-                });
+            for (index, plot) in self.plots.iter().enumerate() {
+                let lines: Vec<Line> = plot
+                    .lines
+                    .iter()
+                    .map(|line| Line::new(line.label.as_str(), self.points(line, plot.window)))
+                    .collect();
+
+                Plot::new(("viewer", index))
+                    .height(height)
+                    .legend(Legend::default())
+                    .x_axis_label("time [s]")
+                    .show(ui, |plot_ui| {
+                        for line in lines {
+                            plot_ui.line(line);
+                        }
+                    });
+            }
         });
     }
 }

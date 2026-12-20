@@ -2,6 +2,7 @@ pub mod pid;
 pub mod plant;
 pub mod source;
 pub mod sum;
+pub mod viewer;
 
 use crate::node::{Inputs, Node, NodeDescriptor, Outputs, StepContext};
 
@@ -12,6 +13,7 @@ pub enum AnyNode {
     Plant(plant::Plant),
     Source(source::Source),
     Sum(sum::Sum),
+    Viewer(viewer::Viewer),
 }
 
 impl AnyNode {
@@ -21,6 +23,7 @@ impl AnyNode {
             AnyNode::Plant(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Source(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Sum(node) => node.compute_outputs(inputs, ctx, outputs),
+            AnyNode::Viewer(node) => node.compute_outputs(inputs, ctx, outputs),
         }
     }
 
@@ -30,6 +33,7 @@ impl AnyNode {
             AnyNode::Plant(node) => node.update(inputs, ctx),
             AnyNode::Source(node) => node.update(inputs, ctx),
             AnyNode::Sum(node) => node.update(inputs, ctx),
+            AnyNode::Viewer(node) => node.update(inputs, ctx),
         }
     }
 
@@ -39,6 +43,7 @@ impl AnyNode {
             AnyNode::Plant(node) => node.reset(),
             AnyNode::Source(node) => node.reset(),
             AnyNode::Sum(node) => node.reset(),
+            AnyNode::Viewer(node) => node.reset(),
         }
     }
 
@@ -48,6 +53,7 @@ impl AnyNode {
             AnyNode::Plant(_) => plant::Plant::describe(),
             AnyNode::Source(_) => source::Source::describe(),
             AnyNode::Sum(_) => sum::Sum::describe(),
+            AnyNode::Viewer(_) => viewer::Viewer::describe(),
         }
     }
 }

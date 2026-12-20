@@ -82,7 +82,7 @@ The editor and the validator both rely on this declaration.
 | **Low-pass** | `signal` (one) | `signal` | cutoff / time constant | Smooths a signal |
 | **Sum** | `plus` (one or more), `minus` (zero or more) | `sum` | none | Adds the `plus` wires and subtracts the `minus` wires, e.g. injecting a disturbance |
 | **Delay** | `signal` (one) | `signal` | delay in steps (≥ 1), initial value | Outputs its input from earlier steps; breaks algebraic loops, models sampling delay |
-| **Viewer** | `signals` (one or more) | none | time window, labels | Plots signals live |
+| **Viewer** | `signals` (one or more) | none | time window | Plots signals live; each line is named after its source (e.g. `Plant.angle`) |
 
 Exact port names, units and parameter ranges are refined during design; the roles above are
 the requirement.
@@ -98,7 +98,7 @@ Direct feedthrough of the M1 nodes (FR2):
 | Low-pass | yes | yes |
 | Sum | yes | no |
 | Delay | **no** | yes |
-| Viewer | n/a (no outputs) | records history |
+| Viewer | n/a (no outputs) | no (the live driver records the history) |
 
 ### FR5: Validation
 
@@ -121,7 +121,9 @@ Direct feedthrough of the M1 nodes (FR2):
 
 ### FR7: Observation
 
-- FR7.1 Viewer nodes plot their input signals live over a scrolling time window.
+- FR7.1 Viewer nodes plot their input signals live over a scrolling time window. Line
+  names come from the wired output, so there is no per-wire label list to keep in sync with
+  the wiring (the same reason Sum has `plus` and `minus` ports instead of a sign list).
 - FR7.2 A 2D view animates the plant (e.g. a bar rotating to the plant's angle).
 - FR7.3 Views only **read** simulation state; they never change it.
 
