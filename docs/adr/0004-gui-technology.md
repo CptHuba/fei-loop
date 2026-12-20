@@ -86,9 +86,16 @@ now; can be added later without changing the core.
 - Open: how the simulation and the GUI share state while running (architecture question 4)
   is a separate ADR, needed before the first live plot.
 
+## Implementation notes
+
+- 2026-12-20: The binary is its own crate in a Cargo workspace (`app/`, package
+  `fei-loop-app`). A binary inside the library's package would share its dependencies, so
+  `cargo test` on the core would have built egui. The core library is the workspace's
+  default member; CI builds the app explicitly with `--workspace`.
+
 ## Verification
 
-- `Cargo.toml` lists exactly the crates and versions above, in the binary's dependencies.
+- `app/Cargo.toml` lists exactly the crates and versions above.
 - The library compiles and its tests run without egui (no `egui` import under `src/` outside
   the binary's modules).
 - A first window opens on Linux; CI builds it on Windows.

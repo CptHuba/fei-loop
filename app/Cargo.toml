@@ -1,0 +1,16 @@
+[package]
+name = "fei-loop-app"
+version = "0.1.0"
+edition = "2024"
+description = "Desktop app for fei-loop"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "fei-loop"
+path = "src/main.rs"
+
+[dependencies]
+fei-loop = { path = ".." }
+eframe = "0.37"
+egui_plot = "0.38"

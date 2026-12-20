@@ -76,9 +76,10 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [ ] Save and load graphs
 
 **Application**
-- [x] Live real-time driver (headless and tested; GUI wiring pending)
+- [x] Live real-time driver
 - [ ] Node editor
-- [ ] Live signal plots and 2D plant view
+- [x] First live plot (setpoint, angle and command of a fixed closed loop)
+- [ ] Live signal plots from Viewer nodes, and the 2D plant view
 
 **Platforms**
 - [x] Linux
@@ -89,11 +90,14 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 Requires a recent stable Rust toolchain (edition 2024).
 
 ```sh
-cargo build                     # build
-cargo test                      # run all tests
-cargo fmt --check               # check formatting
-cargo clippy --all-targets -- -D warnings   # lints
+cargo run -p fei-loop-app       # start the app (live plot of a closed loop)
+cargo build                     # build the core library
+cargo test                      # run the core tests (no GUI is built)
+cargo fmt --all --check         # check formatting
+cargo clippy --workspace --all-targets -- -D warnings   # lints, core and app
 ```
+
+The GUI lives in its own crate (`app/`), so the core library and its tests never build egui.
 
 CI runs these checks on every push and pull request.
 

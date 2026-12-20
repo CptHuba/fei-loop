@@ -6,3 +6,7 @@ description = "A signal-flow workbench for designing and tuning flight controlle
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+
+# The GUI app is its own crate, so the core library and its tests never build egui.
+[workspace]
+members = ["app"]
