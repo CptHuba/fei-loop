@@ -3,6 +3,7 @@ use crate::node::{
     StepContext,
 };
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 /// Adds Gaussian noise to its input, simulating a messy sensor.
 ///
@@ -14,7 +15,7 @@ pub struct Noise {
     state: NoiseState,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoiseParams {
     /// Standard deviation of the added noise. Negative values are treated as their magnitude.
     pub std_dev: f64,

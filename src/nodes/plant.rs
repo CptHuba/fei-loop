@@ -3,6 +3,7 @@ use crate::node::{
     StepContext,
 };
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 // A simple plant model that simulates a single degree of freedom rotational system with inertia and damping.
 
@@ -12,7 +13,7 @@ pub struct Plant {
     state: PlantState,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlantParams {
     pub inertia: f64,
     pub damping: f64,

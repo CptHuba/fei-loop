@@ -3,6 +3,7 @@ use crate::node::{
     StepContext,
 };
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 /// PID controller
 ///
@@ -17,7 +18,7 @@ pub struct Pid {
     state: PidState,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PidParams {
     pub kp: f64,
     pub ki: f64,
@@ -28,7 +29,8 @@ pub struct PidParams {
 
 /// Command limits with `min <= max`. Fields are private so that order is guaranteed:
 /// `f64::clamp` panics on `min > max` or NaN.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "UncheckedLimits")]
 pub struct OutputLimits {
     min: f64,
     max: f64,
@@ -39,6 +41,32 @@ pub struct OutputLimits {
 pub struct InvalidLimits {
     pub min: f64,
     pub max: f64,
+}
+
+/// Limits as written in a file, before the ordering is checked.
+#[derive(Deserialize)]
+struct UncheckedLimits {
+    min: f64,
+    max: f64,
+}
+
+impl TryFrom<UncheckedLimits> for OutputLimits {
+    type Error = InvalidLimits;
+
+    /// Loading goes through the same check as `OutputLimits::new`, so a file can't bypass it.
+    fn try_from(limits: UncheckedLimits) -> Result<Self, Self::Error> {
+        OutputLimits::new(limits.min, limits.max)
+    }
+}
+
+impl std::fmt::Display for InvalidLimits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "output limits must have min <= max, got {} and {}",
+            self.min, self.max
+        )
+    }
 }
 
 impl OutputLimits {

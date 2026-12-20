@@ -5,6 +5,7 @@ use crate::node::{
     StepContext,
 };
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 /// Outputs its input from `steps` steps ago, and `initial` until then.
 ///
@@ -17,7 +18,7 @@ pub struct Delay {
     buffer: VecDeque<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DelayParams {
     /// Delay in steps. Values below 1 are treated as 1.
     pub steps: usize,

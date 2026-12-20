@@ -1,12 +1,13 @@
 use crate::node::{Inputs, Node, NodeDescriptor, OutputPort, Outputs, ParamChange, StepContext};
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug)]
 pub struct Source {
     params: SourceParams,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SourceParams {
     Constant {
         value: f64,

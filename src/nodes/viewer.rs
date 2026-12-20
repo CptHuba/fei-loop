@@ -4,6 +4,7 @@ use crate::node::{
     InputKind, InputPort, Inputs, Node, NodeDescriptor, Outputs, ParamChange, StepContext,
 };
 use crate::signal::SignalType;
+use serde::{Deserialize, Serialize};
 
 /// Marks signals to be plotted. Every wire into `signals` becomes one line.
 ///
@@ -14,10 +15,27 @@ pub struct Viewer {
     params: ViewerParams,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewerParams {
-    /// How much of the most recent simulated time the plot shows.
+    /// How much of the most recent simulated time the plot shows. Saved as seconds.
+    #[serde(with = "seconds")]
     pub window: Duration,
+}
+
+/// A `Duration` as a plain number of seconds in files, e.g. `window: 10.0`.
+mod seconds {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(duration.as_secs_f64())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
+        let seconds = f64::deserialize(deserializer)?;
+        Duration::try_from_secs_f64(seconds).map_err(D::Error::custom)
+    }
 }
 
 impl Viewer {

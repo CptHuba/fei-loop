@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 pub mod delay;
 pub mod low_pass;
 pub mod noise;
@@ -13,7 +15,7 @@ use crate::node::{Inputs, Node, NodeDescriptor, Outputs, ParamChange, StepContex
 ///
 /// This is what the editor's document stores and what a file will save. Building turns it
 /// into a fresh `AnyNode` in its initial state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NodeSpec {
     Delay(delay::DelayParams),
     LowPass(low_pass::LowPassParams),

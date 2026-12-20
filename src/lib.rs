@@ -1,6 +1,7 @@
 pub mod document;
 pub mod driver;
 pub mod engine;
+pub mod file;
 pub mod graph;
 pub mod node;
 pub mod nodes;

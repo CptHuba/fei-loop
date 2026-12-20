@@ -3,6 +3,7 @@ use crate::node::{
     StepContext,
 };
 use crate::signal::{Signal, SignalType};
+use serde::{Deserialize, Serialize};
 
 /// First-order low-pass filter, `y += α · (x − y)` with `α = dt / (τ + dt)`.
 ///
@@ -16,7 +17,7 @@ pub struct LowPass {
     state: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LowPassParams {
     /// Time constant in seconds. Negative values are treated as 0.
     pub time_constant: f64,
