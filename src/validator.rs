@@ -61,8 +61,9 @@ pub fn validate(graph: Graph) -> Result<VerifiedGraph, (Graph, Vec<ValidationErr
     let order = match kahn_topological_sort(&graph) {
         Ok(order) => Some(order),
         Err(leftovers) => {
-            // TODO(slice 6): narrow the leftovers down to the actual loops with Tarjan.
-            errors.push(ValidationError::AlgebraicLoop { nodes: leftovers });
+            for nodes in find_algebraic_loops(&graph, &leftovers) {
+                errors.push(ValidationError::AlgebraicLoop { nodes });
+            }
             None
         }
     };
@@ -181,6 +182,123 @@ fn kahn_topological_sort(graph: &Graph) -> Result<Vec<usize>, Vec<usize>> {
     } else {
         // Nodes never unlocked are on a feedthrough cycle or downstream of one.
         Err((0..node_count).filter(|&node| indegree[node] > 0).collect())
+    }
+}
+
+/// Narrows Kahn's leftover nodes down to the actual algebraic loops.
+///
+/// A strongly connected component is a loop if it has more than one node, or is a single node
+/// wired into its own feedthrough input. Leftovers that are only downstream of a loop form no
+/// loop and are not reported. Nodes within a loop are sorted, and loops are ordered by their
+/// smallest node.
+fn find_algebraic_loops(graph: &Graph, leftovers: &[usize]) -> Vec<Vec<usize>> {
+    let node_count = graph.nodes.len();
+    let mut is_leftover = vec![false; node_count];
+    for &node in leftovers {
+        is_leftover[node] = true;
+    }
+
+    // Feedthrough edges between leftover nodes only, plus which nodes feed themselves.
+    let mut consumers = vec![Vec::new(); node_count];
+    let mut feeds_itself = vec![false; node_count];
+    for connection in &graph.connections {
+        if is_dangling(graph, connection) {
+            continue;
+        }
+        let (from, to) = (connection.from_node, connection.to_node);
+        let input = &graph.nodes[to].describe().inputs[connection.to_input];
+        if input.feedthrough && is_leftover[from] && is_leftover[to] {
+            consumers[from].push(to);
+            if from == to {
+                feeds_itself[from] = true;
+            }
+        }
+    }
+
+    let mut tarjan = Tarjan::new(&consumers);
+    for &node in leftovers {
+        if tarjan.index[node].is_none() {
+            tarjan.visit(node);
+        }
+    }
+
+    let mut loops: Vec<Vec<usize>> = tarjan
+        .components
+        .into_iter()
+        .filter(|component| component.len() > 1 || feeds_itself[component[0]])
+        .map(|mut component| {
+            component.sort_unstable();
+            component
+        })
+        .collect();
+    loops.sort_unstable_by_key(|component| component[0]);
+    loops
+}
+
+/// State of Tarjan's strongly connected components algorithm.
+///
+/// Each node gets a visit `index`. `lowlink` is the smallest index reachable from the node
+/// through nodes still on the `stack`. When a node's lowlink equals its own index, it is the
+/// root of a component: everything above it on the stack belongs to that component.
+struct Tarjan<'a> {
+    consumers: &'a [Vec<usize>],
+    index: Vec<Option<usize>>,
+    lowlink: Vec<usize>,
+    on_stack: Vec<bool>,
+    stack: Vec<usize>,
+    next_index: usize,
+    components: Vec<Vec<usize>>,
+}
+
+impl<'a> Tarjan<'a> {
+    fn new(consumers: &'a [Vec<usize>]) -> Self {
+        let node_count = consumers.len();
+        Tarjan {
+            consumers,
+            index: vec![None; node_count],
+            lowlink: vec![0; node_count],
+            on_stack: vec![false; node_count],
+            stack: Vec::new(),
+            next_index: 0,
+            components: Vec::new(),
+        }
+    }
+
+    /// Depth-first visit of `node`.
+    fn visit(&mut self, node: usize) {
+        self.index[node] = Some(self.next_index);
+        self.lowlink[node] = self.next_index;
+        self.next_index += 1;
+        self.stack.push(node);
+        self.on_stack[node] = true;
+
+        // Copy the slice reference out of self, so self can be borrowed mutably in the loop.
+        let consumers = self.consumers;
+        for &next in &consumers[node] {
+            match self.index[next] {
+                None => {
+                    self.visit(next);
+                    self.lowlink[node] = self.lowlink[node].min(self.lowlink[next]);
+                }
+                Some(next_index) if self.on_stack[next] => {
+                    self.lowlink[node] = self.lowlink[node].min(next_index);
+                }
+                Some(_) => {}
+            }
+        }
+
+        if Some(self.lowlink[node]) == self.index[node] {
+            let mut component = Vec::new();
+            loop {
+                let member = self.stack.pop().expect("root is still on the stack");
+                self.on_stack[member] = false;
+                component.push(member);
+                if member == node {
+                    break;
+                }
+            }
+            self.components.push(component);
+        }
     }
 }
 
@@ -727,5 +845,92 @@ mod tests {
             ),
             "{errors:?}"
         );
+    }
+
+    /// The node lists of all AlgebraicLoop errors, in reported order.
+    fn loops_of(errors: &[ValidationError]) -> Vec<Vec<usize>> {
+        errors
+            .iter()
+            .filter_map(|error| match error {
+                ValidationError::AlgebraicLoop { nodes } => Some(nodes.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn node_downstream_of_a_loop_is_not_reported() {
+        // Sums 0 and 1 form the loop. Sum 2 only reads from it: it can't be ordered either,
+        // but it isn't part of the problem, and fixing the loop fixes it.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), sum()],
+            connections: vec![
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+                connection(1, Sum::OUT_SUM, 2, Sum::IN_PLUS),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert_eq!(loops_of(&errors), vec![vec![0, 1]], "{errors:?}");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+    }
+
+    #[test]
+    fn separate_loops_are_reported_separately_in_node_order() {
+        // Loop {2, 3} is wired first, loop {0, 1} second, errors still come in node order.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), sum(), sum()],
+            connections: vec![
+                connection(3, Sum::OUT_SUM, 2, Sum::IN_PLUS),
+                connection(2, Sum::OUT_SUM, 3, Sum::IN_PLUS),
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert_eq!(
+            loops_of(&errors),
+            vec![vec![0, 1], vec![2, 3]],
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn node_feeding_its_own_feedthrough_input_is_a_loop() {
+        // sum = sum + ..., a loop of length one. Its component has size 1, so it needs the
+        // explicit self-wire check.
+        let graph = Graph {
+            nodes: vec![sum()],
+            connections: vec![connection(0, Sum::OUT_SUM, 0, Sum::IN_PLUS)],
+        };
+
+        let errors = errors_of(graph);
+
+        assert_eq!(loops_of(&errors), vec![vec![0]], "{errors:?}");
+    }
+
+    // TODO(Delay node): a Delay feeding its own input must be accepted, since that input is
+    // not feedthrough.
+
+    #[test]
+    fn loops_sharing_a_node_are_one_error() {
+        // Loops {0, 1} and {1, 2} share Sum 1, so they are one tangle: one error, three nodes.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), sum()],
+            connections: vec![
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+                connection(2, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+                connection(1, Sum::OUT_SUM, 2, Sum::IN_PLUS),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert_eq!(loops_of(&errors), vec![vec![0, 1, 2]], "{errors:?}");
     }
 }

@@ -30,8 +30,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Takes a verified graph, validity is guaranteed by the validator (checks are added in
-    /// later slices).
+    /// Takes a verified graph, the validator guarantees its validity
     pub fn new(verified_graph: VerifiedGraph, dt: f64) -> Self {
         let (graph, order) = verified_graph.into_parts();
 

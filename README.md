@@ -67,7 +67,8 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Sum node (plus and minus ports)
 - [ ] Remaining nodes: PID, Noise, Low-pass, Delay, Viewer
 - [ ] Graph model: nodes, connections, node ids
-- [ ] Validator: connections, signal types, algebraic loops
+- [x] Validator: connections, wire counts, execution order, algebraic loops (signal type
+  check deferred to milestone 2)
 - [x] Engine: two-phase stepping (execution order is temporary until the validator exists)
 - [ ] Parameters: descriptors and live edits
 - [ ] Save and load graphs
