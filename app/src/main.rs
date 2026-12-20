@@ -6,6 +6,7 @@
 
 mod demo;
 mod editor;
+mod params;
 
 use std::time::{Duration, Instant};
 
@@ -16,12 +17,14 @@ use fei_loop::document::{Build, Document, NodeIds};
 use fei_loop::driver::LiveDriver;
 use fei_loop::engine::Engine;
 use fei_loop::graph::Graph;
+use fei_loop::node::ParamChange;
 use fei_loop::nodes::AnyNode;
+use fei_loop::nodes::plant::Plant;
 use fei_loop::nodes::viewer::Viewer;
 use fei_loop::signal::Signal;
 use fei_loop::validator::{ValidationError, validate};
 
-use editor::Editor;
+use editor::{Changes, Editor};
 
 const DT: f64 = 0.01;
 /// History kept when the graph has no Viewer.
@@ -132,6 +135,10 @@ enum Run {
         // Boxed, so the Invalid variant doesn't carry a driver-sized hole.
         driver: Box<LiveDriver>,
         plots: Vec<ViewerPlot>,
+        /// Positions of the Plants, for the 2D view.
+        plants: Vec<usize>,
+        /// Maps document ids to engine positions, for live parameter changes.
+        ids: NodeIds,
     },
     /// The graph is invalid, so nothing runs until an edit makes it valid.
     Invalid(Vec<String>),
@@ -142,6 +149,13 @@ impl Run {
     fn start(document: &Document) -> Self {
         let Build { graph, ids } = document.build();
         let plots = viewer_plots(&graph);
+        let plants = graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| matches!(node, AnyNode::Plant(_)))
+            .map(|(index, _)| index)
+            .collect();
         let history_window = plots
             .iter()
             .map(|plot| plot.window)
@@ -152,6 +166,8 @@ impl Run {
             Ok(verified) => Run::Running {
                 driver: Box::new(LiveDriver::new(Engine::new(verified, DT), history_window)),
                 plots,
+                plants,
+                ids,
             },
             Err((_, errors)) => Run::Invalid(
                 errors
@@ -163,9 +179,17 @@ impl Run {
     }
 }
 
+/// Which Viewer the plot panel shows.
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    All,
+    One(usize),
+}
+
 struct FeiLoopApp {
     editor: Editor,
     run: Run,
+    view: View,
     last_frame: Instant,
 }
 
@@ -176,7 +200,33 @@ impl FeiLoopApp {
         FeiLoopApp {
             editor,
             run,
+            view: View::All,
             last_frame: Instant::now(),
+        }
+    }
+
+    fn restart(&mut self) {
+        self.run = Run::start(self.editor.document());
+    }
+
+    /// Structural edits rebuild. Parameter edits go live into the running engine, unless a
+    /// node asks for a restart.
+    fn handle(&mut self, changes: Changes) {
+        let mut restart = changes.structural;
+        for (id, spec) in &changes.params {
+            match &mut self.run {
+                Run::Running { driver, ids, .. } => match ids.position_of(*id) {
+                    Some(position) => {
+                        restart |= driver.set_params(position, spec) == ParamChange::NeedsRestart;
+                    }
+                    None => restart = true,
+                },
+                // Nothing runs, so rebuilding just refreshes the errors.
+                Run::Invalid(_) => restart = true,
+            }
+        }
+        if restart {
+            self.restart();
         }
     }
 
@@ -198,7 +248,6 @@ impl FeiLoopApp {
                 }
                 restart = ui.button("Restart").clicked();
                 ui.label(format!("t = {:.2} s", driver.time()));
-                ui.label("Right-click the canvas to add nodes, a node to remove it.");
             }
             Run::Invalid(errors) => {
                 ui.vertical(|ui| {
@@ -213,20 +262,68 @@ impl FeiLoopApp {
             }
         });
         if restart {
-            self.run = Run::start(self.editor.document());
+            self.restart();
         }
     }
 
-    fn plots(&self, ui: &mut egui::Ui) {
-        let Run::Running { driver, plots } = &self.run else {
+    /// One button per node type. Right-clicking the canvas offers the same at the cursor.
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let mut added = None;
+        ui.horizontal(|ui| {
+            ui.label("Add");
+            for name in editor::node_names() {
+                if ui.button(name).clicked() {
+                    added = Some(name);
+                }
+            }
+            ui.separator();
+            ui.label("Right-click a node to remove it, drag between pins to wire.");
+        });
+        if let Some(name) = added {
+            let changes = self.editor.add_node(name);
+            self.handle(changes);
+        }
+    }
+
+    fn plots(&mut self, ui: &mut egui::Ui) {
+        let Run::Running { driver, plots, .. } = &self.run else {
             // Keep the panel's space, otherwise it shrinks to nothing and stays small.
             ui.label("No plots while the graph is invalid.");
             ui.allocate_space(ui.available_size());
             return;
         };
-        // Viewers share the height equally, stacked from top to bottom.
-        let height = ui.available_height() / plots.len().max(1) as f32;
-        for (index, plot) in plots.iter().enumerate() {
+        if plots.is_empty() {
+            ui.label("Add a Viewer and wire signals into it to plot them.");
+            ui.allocate_space(ui.available_size());
+            return;
+        }
+
+        if let View::One(index) = self.view
+            && index >= plots.len()
+        {
+            self.view = View::All;
+        }
+        if plots.len() > 1 {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.view, View::All, "All");
+                for index in 0..plots.len() {
+                    ui.selectable_value(
+                        &mut self.view,
+                        View::One(index),
+                        format!("Viewer {}", index + 1),
+                    );
+                }
+            });
+        }
+
+        let shown: Vec<usize> = match self.view {
+            View::All => (0..plots.len()).collect(),
+            View::One(index) => vec![index],
+        };
+        // The shown Viewers share the height equally, stacked from top to bottom.
+        let height = ui.available_height() / shown.len() as f32;
+        for index in shown {
+            let plot = &plots[index];
             let since = driver.time() - plot.window.as_secs_f64();
             let lines: Vec<Line> = plot
                 .lines
@@ -252,6 +349,50 @@ impl FeiLoopApp {
                 });
         }
     }
+
+    /// Each Plant as a beam rotating by its angle around a pivot. An observer only.
+    fn plant_view(&self, ui: &mut egui::Ui) {
+        ui.heading("Plant view");
+        let Run::Running { driver, plants, .. } = &self.run else {
+            ui.label("Not running.");
+            return;
+        };
+        if plants.is_empty() {
+            ui.label("No Plant in the graph.");
+            return;
+        }
+
+        let size = egui::vec2(ui.available_width(), 160.0);
+        for (number, &plant) in plants.iter().enumerate() {
+            let angle = driver
+                .history_of(plant, Plant::OUT_ANGLE)
+                .last()
+                .map(|(_, Signal::Scalar(angle))| angle)
+                .unwrap_or(0.0);
+            ui.label(format!("Plant {}: {:.1}°", number + 1, angle.to_degrees()));
+
+            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            let visuals = ui.visuals();
+            let center = rect.center();
+            let length = rect.width().min(rect.height()) * 0.45;
+            // Screen y points down, so a positive angle turns counterclockwise.
+            let tip = egui::vec2(angle.cos() as f32, -(angle.sin() as f32)) * length;
+
+            painter.line_segment(
+                [
+                    center - egui::vec2(length, 0.0),
+                    center + egui::vec2(length, 0.0),
+                ],
+                egui::Stroke::new(1.0, visuals.weak_text_color()),
+            );
+            painter.line_segment(
+                [center - tip, center + tip],
+                egui::Stroke::new(4.0, visuals.selection.bg_fill),
+            );
+            painter.circle_filled(center, 5.0, visuals.text_color());
+        }
+    }
 }
 
 impl eframe::App for FeiLoopApp {
@@ -271,20 +412,28 @@ impl eframe::App for FeiLoopApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("controls").show(ui, |ui| self.controls(ui));
+        egui::Panel::top("controls").show(ui, |ui| {
+            self.controls(ui);
+            self.toolbar(ui);
+        });
 
+        // At most 70 % of the height, so the editor can't be pushed out of view.
+        let max_plot_height = ui.available_height() * 0.7;
         egui::Panel::bottom("plots")
             .resizable(true)
             .default_size(320.0)
             .min_size(120.0)
+            .max_size(max_plot_height)
             .show(ui, |ui| self.plots(ui));
 
+        egui::Panel::right("plant view")
+            .resizable(true)
+            .default_size(220.0)
+            .show(ui, |ui| self.plant_view(ui));
+
         egui::CentralPanel::default().show(ui, |ui| {
-            // A structural edit starts the new graph from its initial state, or shows why it
-            // can't run.
-            if self.editor.show(ui) {
-                self.run = Run::start(self.editor.document());
-            }
+            let changes = self.editor.show(ui);
+            self.handle(changes);
         });
     }
 }

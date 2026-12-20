@@ -60,6 +60,10 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Product vision and milestone 1 scope
 - [x] [ADR 0001](docs/adr/0001-execution-order-and-feedback-loops.md): execution order and feedback loops
 - [x] [ADR 0002](docs/adr/0002-node-interface.md): node interface
+- [x] [ADR 0003](docs/adr/0003-graph-validation.md): graph validation
+- [x] [ADR 0004](docs/adr/0004-gui-technology.md): GUI technology
+- [x] [ADR 0005](docs/adr/0005-live-mode.md): live mode
+- [x] [ADR 0006](docs/adr/0006-edit-operations.md): edit operations and the editor model
 
 **Core (headless)**
 - [x] Signal types, step context and `Node` trait with port descriptors
@@ -68,20 +72,21 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 - [x] Sum node (plus and minus ports)
 - [x] PID node (anti-windup, derivative on measurement)
 - [x] Viewer node (plots come from the graph)
-- [ ] Remaining nodes: Noise, Low-pass, Delay
-- [ ] Graph model: nodes, connections, node ids
+- [x] Noise, Low-pass and Delay nodes
+- [x] Graph model: a document with stable node ids, changed through edit values
 - [x] Validator: connections, wire counts, execution order, algebraic loops (signal type
   check deferred to milestone 2)
-- [x] Engine: two-phase stepping (execution order is temporary until the validator exists)
-- [ ] Parameters: descriptors and live edits
+- [x] Engine: two-phase stepping in topological order
+- [x] Parameters: live edits, each node decides what applies live and what needs a restart
+  (fields are written per node type; no generic parameter descriptors yet)
 - [ ] Save and load graphs
 
 **Application**
 - [x] Live real-time driver
-- [x] Node editor: add, remove and wire nodes (parameter editing still to come)
+- [x] Node editor: add (toolbar or right-click), remove, wire, and edit parameters live
 - [x] First live plot (setpoint, angle and command of a fixed closed loop)
-- [x] Live signal plots from Viewer nodes
-- [ ] 2D plant view
+- [x] Live signal plots from Viewer nodes, all at once or one Viewer at a time
+- [x] 2D plant view
 
 **Platforms**
 - [x] Linux

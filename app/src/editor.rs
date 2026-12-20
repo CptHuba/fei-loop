@@ -13,10 +13,22 @@ use egui_snarl::{InPin, InPinId, NodeId as SnarlId, OutPin, OutPinId, Snarl};
 
 use fei_loop::document::{Document, Edit, NodeId, Position, Wire};
 use fei_loop::nodes::NodeSpec;
+use fei_loop::nodes::delay::DelayParams;
+use fei_loop::nodes::low_pass::LowPassParams;
+use fei_loop::nodes::noise::NoiseParams;
 use fei_loop::nodes::pid::PidParams;
 use fei_loop::nodes::plant::PlantParams;
 use fei_loop::nodes::source::SourceParams;
 use fei_loop::nodes::viewer::ViewerParams;
+
+/// What the user changed in one frame.
+#[derive(Default)]
+pub struct Changes {
+    /// Nodes or wires were added or removed, so the graph must be rebuilt.
+    pub structural: bool,
+    /// Nodes whose parameters changed, with their new description.
+    pub params: Vec<(NodeId, NodeSpec)>,
+}
 
 pub struct Editor {
     document: Document,
@@ -49,9 +61,31 @@ impl Editor {
         &self.document
     }
 
-    /// Draws the editor and applies what the user did. Returns true if the graph's
-    /// structure changed, so the caller can rebuild the engine.
-    pub fn show(&mut self, ui: &mut egui::Ui) -> bool {
+    /// Adds a node of the type named `name` (as in the add menu), placed below the others.
+    pub fn add_node(&mut self, name: &str) -> Changes {
+        let lowest = self
+            .document
+            .node_ids()
+            .filter_map(|id| self.document.position(id))
+            .map(|position| position.y)
+            .fold(0.0_f32, f32::max);
+        let id = self.document.allocate_id();
+        let edit = Edit::AddNode {
+            id,
+            spec: default_spec(name),
+            position: Position {
+                x: 0.0,
+                y: lowest + 120.0,
+            },
+        };
+        Changes {
+            structural: self.apply(edit),
+            params: Vec::new(),
+        }
+    }
+
+    /// Draws the editor and applies what the user did this frame.
+    pub fn show(&mut self, ui: &mut egui::Ui) -> Changes {
         let mut edits = Vec::new();
         let mut viewer = EditorViewer {
             document: &mut self.document,
@@ -63,11 +97,20 @@ impl Editor {
 
         self.copy_positions_to_document();
 
-        let mut changed = false;
+        let mut changes = Changes::default();
         for edit in edits {
-            changed |= self.apply(edit);
+            let params = match &edit {
+                Edit::SetParameters { id, spec } => Some((*id, spec.clone())),
+                _ => None,
+            };
+            if self.apply(edit) {
+                match params {
+                    Some(change) => changes.params.push(change),
+                    None => changes.structural = true,
+                }
+            }
         }
-        changed
+        changes
     }
 
     /// Applies `edit` to the document, and on success mirrors it into snarl. Returns whether
@@ -185,6 +228,25 @@ impl SnarlViewer<NodeId> for EditorViewer<'_> {
         PinInfo::circle()
     }
 
+    fn has_body(&mut self, node: &NodeId) -> bool {
+        crate::params::has_params(self.spec(*node))
+    }
+
+    fn show_body(
+        &mut self,
+        node: SnarlId,
+        _inputs: &[InPin],
+        _outputs: &[OutPin],
+        ui: &mut egui::Ui,
+        snarl: &mut Snarl<NodeId>,
+    ) {
+        let id = snarl[node];
+        let mut spec = self.spec(id).clone();
+        if crate::params::edit(ui, id, &mut spec) {
+            self.edits.push(Edit::SetParameters { id, spec });
+        }
+    }
+
     // Every hook that would change snarl's wires is overridden to record an edit instead.
 
     fn connect(&mut self, from: &OutPin, to: &InPin, snarl: &mut Snarl<NodeId>) {
@@ -246,6 +308,11 @@ impl SnarlViewer<NodeId> for EditorViewer<'_> {
     }
 }
 
+/// The node types the add menu and toolbar offer, in display order.
+pub fn node_names() -> Vec<&'static str> {
+    default_specs().into_iter().map(|(name, _)| name).collect()
+}
+
 /// The nodes the add menu offers, with starting parameters.
 fn default_specs() -> Vec<(&'static str, NodeSpec)> {
     vec![
@@ -276,6 +343,24 @@ fn default_specs() -> Vec<(&'static str, NodeSpec)> {
             }),
         ),
         ("Sum", NodeSpec::Sum),
+        (
+            "Noise",
+            NodeSpec::Noise(NoiseParams {
+                std_dev: 0.05,
+                seed: 1,
+            }),
+        ),
+        (
+            "Low-pass",
+            NodeSpec::LowPass(LowPassParams { time_constant: 0.1 }),
+        ),
+        (
+            "Delay",
+            NodeSpec::Delay(DelayParams {
+                steps: 1,
+                initial: 0.0,
+            }),
+        ),
         (
             "Viewer",
             NodeSpec::Viewer(ViewerParams {
