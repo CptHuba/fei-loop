@@ -39,6 +39,7 @@ See [milestone-1.md](milestone-1.md).
 - Optional inputs with default values (e.g. PID feedforward), if a real port needs them
 - Structural edits applied while the simulation keeps running
 - Primitive nodes (Gain, Integrator, Derivative), to build a PID by hand and compare
+- PID: switchable derivative source (error or measurement), to compare derivative kick
 - Batch runs faster than real time, step-response metrics (overshoot, settling time)
 - Exporting recorded signals (CSV)
 - Analysis tools: linearization, Bode plots, stability margins
