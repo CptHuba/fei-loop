@@ -108,7 +108,7 @@ impl Editor {
             colors: SignalColors::default(),
             wires: WireOptions {
                 right_angles: true,
-                above_nodes: true,
+                above_nodes: false,
             },
         };
         // Replaying the document through edits keeps one way of filling snarl.
