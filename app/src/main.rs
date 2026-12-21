@@ -2,237 +2,137 @@
 //!
 //! The editor changes the core document. After every structural edit the document is built,
 //! validated and run in a fresh engine. Every Viewer node gets one plot, with one line per
-//! wire into it.
+//! wire into it. This file holds the window, which is the menus, the toolbar and the panels.
 
 mod demo;
 mod editor;
+mod file_dialog;
 mod params;
+mod run;
+mod theme;
+mod views;
 
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use eframe::egui;
-use egui_plot::{Legend, Line, Plot};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
-use fei_loop::document::{Build, Document, NodeIds};
-use fei_loop::driver::LiveDriver;
-use fei_loop::engine::Engine;
+use fei_loop::document::Document;
 use fei_loop::file;
-use fei_loop::graph::Graph;
 use fei_loop::node::ParamChange;
-use fei_loop::nodes::AnyNode;
-use fei_loop::nodes::plant::Plant;
-use fei_loop::nodes::viewer::Viewer;
-use fei_loop::signal::Signal;
-use fei_loop::validator::{ValidationError, validate};
 
-use editor::{Changes, Editor};
-
-const DT: f64 = 0.01;
-/// History kept when the graph has no Viewer.
-const DEFAULT_HISTORY_WINDOW: Duration = Duration::from_secs(10);
+use editor::{Changes, Editor, NODE_GROUPS};
+use file_dialog::{FileDialog, Outcome, Purpose};
+use run::Run;
+use views::View;
 
 fn main() -> eframe::Result {
     eframe::run_native(
         "fei-loop",
-        eframe::NativeOptions::default(),
-        Box::new(|_cc| Ok(Box::new(FeiLoopApp::new()))),
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([1280.0, 800.0])
+                .with_min_inner_size([800.0, 500.0]),
+            ..Default::default()
+        },
+        Box::new(|cc| {
+            theme::apply(&cc.egui_ctx);
+            // Ctrl with plus and minus zooms the graph here, not the whole interface.
+            cc.egui_ctx
+                .options_mut(|options| options.zoom_with_keyboard = false);
+            Ok(Box::new(FeiLoopApp::new()))
+        }),
     )
 }
 
-/// What one Viewer shows. Taken from the built graph before it goes to the validator.
-struct ViewerPlot {
-    window: Duration,
-    lines: Vec<PlotLine>,
-}
+const NEW: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::N);
+const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+const SAVE_AS: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
+const QUIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Q);
+const ZOOM_IN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Plus);
+/// The same key as plus on many layouts, without shift.
+const ZOOM_IN_EQUALS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Equals);
+const ZOOM_OUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus);
+const FIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
-/// One wire into a Viewer, which is one line in its plot.
-struct PlotLine {
-    /// Named after where the wire comes from, e.g. "Plant.angle".
-    label: String,
-    node: usize,
-    port: usize,
-}
+const ZOOM_STEP: f32 = 1.25;
 
-fn viewer_plots(graph: &Graph) -> Vec<ViewerPlot> {
-    graph
-        .nodes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, node)| match node {
-            AnyNode::Viewer(viewer) => Some(ViewerPlot {
-                window: viewer.window(),
-                lines: lines_into(graph, index),
-            }),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The wires into `viewer`, in connection order.
-fn lines_into(graph: &Graph, viewer: usize) -> Vec<PlotLine> {
-    graph
-        .connections
-        .iter()
-        .filter(|c| c.to_node == viewer && c.to_input == Viewer::IN_SIGNALS)
-        .filter_map(|c| {
-            let source = graph.nodes.get(c.from_node)?.describe();
-            let output = source.outputs.get(c.from_output)?;
-            Some(PlotLine {
-                label: format!("{}.{}", source.type_name, output.name),
-                node: c.from_node,
-                port: c.from_output,
-            })
-        })
-        .collect()
-}
-
-/// A validation error in words, with node names taken from the document.
-fn describe(error: &ValidationError, ids: &NodeIds, document: &Document) -> String {
-    let name = |position: usize| {
-        document
-            .spec(ids.id_of(position))
-            .map(|spec| spec.describe().type_name)
-            .unwrap_or("?")
-    };
-    let input = |position: usize, input: usize| {
-        document
-            .spec(ids.id_of(position))
-            .and_then(|spec| spec.describe().inputs.get(input).map(|port| port.name))
-            .unwrap_or("?")
-    };
-
-    match error {
-        ValidationError::UnconnectedInput { node, input: port } => {
-            format!(
-                "{} needs a wire into '{}'",
-                name(*node),
-                input(*node, *port)
-            )
-        }
-        ValidationError::MultipleConnections {
-            node, input: port, ..
-        } => {
-            format!(
-                "{} '{}' takes only one wire",
-                name(*node),
-                input(*node, *port)
-            )
-        }
-        ValidationError::AlgebraicLoop { nodes } => {
-            let names: Vec<&str> = nodes.iter().map(|&n| name(n)).collect();
-            format!(
-                "algebraic loop through {}, add a Delay or Plant to break it",
-                names.join(", ")
-            )
-        }
-        ValidationError::DanglingReference { .. } => "a wire points at nothing".to_string(),
-        ValidationError::TypeMismatch { .. } => "a wire joins different signal types".to_string(),
-    }
-}
-
-/// The simulation of the current document, or why there is none.
-enum Run {
-    Running {
-        // Boxed, so the Invalid variant doesn't carry a driver-sized hole.
-        driver: Box<LiveDriver>,
-        plots: Vec<ViewerPlot>,
-        /// Positions of the Plants, for the 2D view.
-        plants: Vec<usize>,
-        /// Maps document ids to engine positions, for live parameter changes.
-        ids: NodeIds,
-    },
-    /// The graph is invalid, so nothing runs until an edit makes it valid.
-    Invalid(Vec<String>),
-}
-
-impl Run {
-    /// Builds, validates and starts `document` from its initial state.
-    fn start(document: &Document) -> Self {
-        let Build { graph, ids } = document.build();
-        let plots = viewer_plots(&graph);
-        let plants = graph
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, node)| matches!(node, AnyNode::Plant(_)))
-            .map(|(index, _)| index)
-            .collect();
-        let history_window = plots
-            .iter()
-            .map(|plot| plot.window)
-            .max()
-            .unwrap_or(DEFAULT_HISTORY_WINDOW);
-
-        match validate(graph) {
-            Ok(verified) => Run::Running {
-                driver: Box::new(LiveDriver::new(Engine::new(verified, DT), history_window)),
-                plots,
-                plants,
-                ids,
-            },
-            Err((_, errors)) => Run::Invalid(
-                errors
-                    .iter()
-                    .map(|error| describe(error, &ids, document))
-                    .collect(),
-            ),
-        }
-    }
-}
-
-/// The node menu's groups, in order. Every name is a node type the editor knows.
-const NODE_GROUPS: &[(&str, &[&str])] = &[
-    ("Signals", &["Source", "Noise"]),
-    ("Control", &["PID", "Sum", "Low-pass", "Delay"]),
-    ("Vehicle", &["Plant"]),
-    ("Observe", &["Viewer"]),
-];
-
-/// Which Viewer the plot panel shows.
+/// What a menu entry or shortcut asks for.
 #[derive(Clone, Copy, PartialEq)]
-enum View {
-    All,
-    One(usize),
+enum Command {
+    New,
+    Open,
+    Save,
+    SaveAs,
+    Quit,
+    ZoomIn,
+    ZoomOut,
+    Fit,
+}
+
+impl Command {
+    /// Whether the current graph is gone afterwards, so unsaved changes would be lost.
+    fn discards_graph(self) -> bool {
+        matches!(self, Command::New | Command::Open | Command::Quit)
+    }
+}
+
+/// The outcome of the last file action, shown in the status bar.
+struct Message {
+    text: String,
+    is_error: bool,
+}
+
+/// Which panels around the editor are open.
+struct Panels {
+    nodes: bool,
+    plots: bool,
+    plant: bool,
 }
 
 struct FeiLoopApp {
     editor: Editor,
     run: Run,
     view: View,
-    /// Where Save and Load read and write, typed by the user.
-    path: String,
-    /// The outcome of the last Save or Load, shown below the buttons.
-    file_status: Option<String>,
+    panels: Panels,
+    /// The graph's file, or `None` before it is saved for the first time.
+    path: Option<PathBuf>,
+    /// The document as it is in the file, to tell whether there are unsaved changes.
+    saved: Document,
+    dialog: Option<FileDialog>,
+    /// A command waiting for the user to decide about unsaved changes.
+    confirming: Option<Command>,
+    /// A command to continue with once the graph is saved.
+    after_save: Option<Command>,
+    message: Option<Message>,
+    /// Set when the window may close without asking again.
+    quitting: bool,
+    window_title: String,
     last_frame: Instant,
 }
 
 impl FeiLoopApp {
     fn new() -> Self {
-        // Every node type must appear in the menu exactly once.
-        debug_assert_eq!(
-            {
-                let mut grouped: Vec<&str> = NODE_GROUPS
-                    .iter()
-                    .flat_map(|(_, names)| names.iter().copied())
-                    .collect();
-                grouped.sort_unstable();
-                grouped
-            },
-            {
-                let mut known = editor::node_names();
-                known.sort_unstable();
-                known
-            },
-            "NODE_GROUPS and the editor's node types differ"
-        );
         let editor = Editor::new(demo::closed_loop());
-        let run = Run::start(editor.document());
         FeiLoopApp {
+            run: Run::start(editor.document()),
+            saved: editor.document().clone(),
             editor,
-            run,
             view: View::All,
-            path: "graph.fei.ron".to_string(),
-            file_status: None,
+            panels: Panels {
+                nodes: true,
+                plots: true,
+                plant: true,
+            },
+            path: None,
+            dialog: None,
+            confirming: None,
+            after_save: None,
+            message: None,
+            quitting: false,
+            window_title: String::new(),
             last_frame: Instant::now(),
         }
     }
@@ -262,241 +162,396 @@ impl FeiLoopApp {
         }
     }
 
-    fn controls(&mut self, ui: &mut egui::Ui) {
+    fn has_unsaved_changes(&self) -> bool {
+        self.saved != *self.editor.document()
+    }
+
+    fn file_name(&self) -> String {
+        self.path
+            .as_deref()
+            .and_then(Path::file_name)
+            .map_or("Untitled".to_string(), |name| {
+                name.to_string_lossy().into_owned()
+            })
+    }
+
+    /// Runs `command`, or asks first if it would lose unsaved changes.
+    fn request(&mut self, command: Command, ctx: &egui::Context) {
+        if command.discards_graph() && self.has_unsaved_changes() {
+            self.confirming = Some(command);
+        } else {
+            self.execute(command, ctx);
+        }
+    }
+
+    fn execute(&mut self, command: Command, ctx: &egui::Context) {
+        match command {
+            Command::New => {
+                self.show_document(Document::new(), None);
+                self.message = None;
+            }
+            Command::Open => {
+                self.dialog = Some(FileDialog::new(Purpose::Open, self.path.as_deref()));
+            }
+            Command::Save => match self.path.clone() {
+                Some(path) => self.save(path, ctx),
+                None => self.execute(Command::SaveAs, ctx),
+            },
+            Command::SaveAs => {
+                self.dialog = Some(FileDialog::new(Purpose::Save, self.path.as_deref()));
+            }
+            Command::Quit => {
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Command::ZoomIn => self.editor.zoom(ZOOM_STEP),
+            Command::ZoomOut => self.editor.zoom(1.0 / ZOOM_STEP),
+            Command::Fit => self.editor.fit(),
+        }
+    }
+
+    fn show_document(&mut self, document: Document, path: Option<PathBuf>) {
+        let wires = self.editor.wires;
+        self.editor = Editor::new(document);
+        self.editor.wires = wires;
+        self.saved = self.editor.document().clone();
+        self.path = path;
+        self.restart();
+    }
+
+    fn save(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let after = self.after_save.take();
+        match std::fs::write(&path, file::save(self.editor.document())) {
+            Ok(()) => {
+                self.inform(format!("Saved {}", path.display()));
+                self.path = Some(path);
+                self.saved = self.editor.document().clone();
+                if let Some(command) = after {
+                    self.execute(command, ctx);
+                }
+            }
+            Err(error) => self.fail(format!("Could not save {}, {error}", path.display())),
+        }
+    }
+
+    /// Replaces the graph with the file's, or leaves everything as it was on any error.
+    fn load(&mut self, path: PathBuf) {
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => return self.fail(format!("Could not read the file, {error}")),
+        };
+        match file::load(&text) {
+            Ok(document) => {
+                self.inform(format!("Opened {}", path.display()));
+                self.show_document(document, Some(path));
+            }
+            Err(error) => self.fail(format!("Could not open {}, {error}", path.display())),
+        }
+    }
+
+    fn inform(&mut self, text: String) {
+        self.message = Some(Message {
+            text,
+            is_error: false,
+        });
+    }
+
+    fn fail(&mut self, text: String) {
+        self.message = Some(Message {
+            text,
+            is_error: true,
+        });
+    }
+
+    /// The command of a pressed shortcut. None while a dialog is open.
+    fn shortcut(&self, ctx: &egui::Context) -> Option<Command> {
+        if self.dialog.is_some() || self.confirming.is_some() {
+            return None;
+        }
+        // Save as comes before Save, which would match with shift held as well.
+        let shortcuts = [
+            (NEW, Command::New),
+            (OPEN, Command::Open),
+            (SAVE_AS, Command::SaveAs),
+            (SAVE, Command::Save),
+            (QUIT, Command::Quit),
+            (ZOOM_IN, Command::ZoomIn),
+            (ZOOM_IN_EQUALS, Command::ZoomIn),
+            (ZOOM_OUT, Command::ZoomOut),
+            (FIT, Command::Fit),
+        ];
+        ctx.input_mut(|input| {
+            shortcuts
+                .iter()
+                .find(|(shortcut, _)| input.consume_shortcut(shortcut))
+                .map(|&(_, command)| command)
+        })
+    }
+
+    fn menu_bar(&mut self, ui: &mut egui::Ui) -> Option<Command> {
+        let mut command = None;
+        let mut entry = |ui: &mut egui::Ui, text: &str, shortcut: &KeyboardShortcut, chosen| {
+            let shortcut = ui.ctx().format_shortcut(shortcut);
+            if ui
+                .add(egui::Button::new(text).shortcut_text(shortcut))
+                .clicked()
+            {
+                command = Some(chosen);
+            }
+        };
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                ui.set_min_width(190.0);
+                entry(ui, "New", &NEW, Command::New);
+                entry(ui, "Open…", &OPEN, Command::Open);
+                ui.separator();
+                entry(ui, "Save", &SAVE, Command::Save);
+                entry(ui, "Save As…", &SAVE_AS, Command::SaveAs);
+                ui.separator();
+                entry(ui, "Quit", &QUIT, Command::Quit);
+            });
+            ui.menu_button("View", |ui| {
+                ui.set_min_width(190.0);
+                entry(ui, "Zoom In", &ZOOM_IN, Command::ZoomIn);
+                entry(ui, "Zoom Out", &ZOOM_OUT, Command::ZoomOut);
+                entry(ui, "Fit Graph", &FIT, Command::Fit);
+                ui.separator();
+                ui.checkbox(&mut self.panels.nodes, "Node library");
+                ui.checkbox(&mut self.panels.plots, "Plots");
+                ui.checkbox(&mut self.panels.plant, "Plant view");
+                ui.separator();
+                ui.checkbox(&mut self.editor.wires.right_angles, "Right-angle wires");
+                ui.checkbox(&mut self.editor.wires.above_nodes, "Wires above nodes");
+            });
+            ui.menu_button("Help", |ui| {
+                ui.set_min_width(280.0);
+                for (action, how) in [
+                    ("Add a node", "Right-click the canvas"),
+                    ("Remove a node", "Right-click the node"),
+                    ("Connect", "Drag from pin to pin"),
+                    ("Pan", "Drag the canvas or scroll"),
+                    ("Zoom", "Ctrl + scroll"),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.label(action);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(how);
+                        });
+                    });
+                }
+            });
+        });
+        command
+    }
+
+    /// Run controls on the left, and the zoom on the right.
+    fn toolbar(&mut self, ui: &mut egui::Ui) -> Option<Command> {
         let mut restart = false;
-        ui.horizontal(|ui| match &mut self.run {
-            Run::Running { driver, .. } => {
-                let label = if driver.is_paused() {
-                    "Resume"
-                } else {
-                    "Pause"
-                };
-                if ui.button(label).clicked() {
-                    if driver.is_paused() {
-                        driver.resume();
+        let mut command = None;
+        ui.horizontal(|ui| {
+            // The same height with and without the run buttons, so the panels stay put.
+            ui.set_min_height(26.0);
+            match &mut self.run {
+                Run::Running { driver, .. } => {
+                    let label = if driver.is_paused() {
+                        "▶ Resume"
                     } else {
-                        driver.pause();
+                        "⏸ Pause"
+                    };
+                    let size = egui::vec2(88.0, 26.0);
+                    if ui.add_sized(size, egui::Button::new(label)).clicked() {
+                        if driver.is_paused() {
+                            driver.resume();
+                        } else {
+                            driver.pause();
+                        }
                     }
+                    restart = ui.add_sized(size, egui::Button::new("⏮ Restart")).clicked();
+                    ui.add_space(8.0);
+                    let (color, state) = if driver.diverged_at().is_some() {
+                        (theme::BAD, "Diverged")
+                    } else if driver.is_paused() {
+                        (theme::WARN, "Paused")
+                    } else {
+                        (theme::GOOD, "Running")
+                    };
+                    views::dot(ui, color);
+                    ui.label(state);
+                    ui.monospace(format!("{:8.2} s", driver.time()));
                 }
-                restart = ui.button("Restart").clicked();
-                ui.label(format!("t = {:.2} s", driver.time()));
-                if let Some(time) = driver.diverged_at() {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        format!(
-                            "The simulation diverged at t = {time:.2} s (a value became infinite). \
-                             Change the gains or parameters, then Restart."
-                        ),
-                    );
+                Run::Invalid(_) => {
+                    views::dot(ui, theme::BAD);
+                    ui.label("Not running, the graph is invalid");
                 }
             }
-            Run::Invalid(errors) => {
-                ui.vertical(|ui| {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        "Not running, the graph is invalid",
-                    );
-                    for error in errors.iter() {
-                        ui.label(format!("• {error}"));
-                    }
-                });
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Fit").on_hover_text("Show all nodes").clicked() {
+                    command = Some(Command::Fit);
+                }
+                if ui.button("+").on_hover_text("Zoom in").clicked() {
+                    command = Some(Command::ZoomIn);
+                }
+                let percent = format!("{:.0}%", self.editor.scale() * 100.0);
+                ui.add_sized([42.0, 22.0], egui::Label::new(percent));
+                if ui.button("−").on_hover_text("Zoom out").clicked() {
+                    command = Some(Command::ZoomOut);
+                }
+            });
         });
         if restart {
             self.restart();
         }
+        command
     }
 
-    /// The node menu on the left: node types by group, zoom, and the graph file.
-    fn side_menu(&mut self, ui: &mut egui::Ui) {
+    /// One line, so messages of any length never move the panels.
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let document = self.editor.document();
+                ui.weak(format!("Step {} ms", run::DT * 1000.0));
+                ui.separator();
+                ui.weak(format!("{} wires", document.wires().len()));
+                ui.separator();
+                ui.weak(format!("{} nodes", document.node_ids().count()));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let (text, color) = self.status();
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
+                });
+            });
+        });
+    }
+
+    /// The most important thing to say right now, with its color.
+    fn status(&self) -> (String, egui::Color32) {
+        if let Some(message) = self.message.as_ref().filter(|message| message.is_error) {
+            return (message.text.clone(), theme::BAD);
+        }
+        match &self.run {
+            Run::Invalid(errors) => {
+                let first = errors.first().map_or("", String::as_str);
+                let more = match errors.len() {
+                    0 | 1 => String::new(),
+                    count => format!(" (and {} more)", count - 1),
+                };
+                (format!("{first}{more}"), theme::BAD)
+            }
+            Run::Running { driver, .. } => match (driver.diverged_at(), &self.message) {
+                (Some(time), _) => (
+                    format!(
+                        "The simulation diverged at t = {time:.2} s, because a value became \
+                         infinite. Change the parameters, then restart."
+                    ),
+                    theme::BAD,
+                ),
+                (None, Some(message)) => (message.text.clone(), theme::TEXT_WEAK),
+                (None, None) => ("Ready".to_string(), theme::TEXT_WEAK),
+            },
+        }
+    }
+
+    /// The node types by group. A click adds one to the middle of the view.
+    fn node_library(&mut self, ui: &mut egui::Ui) {
         let mut added = None;
-        ui.heading("Nodes");
         for (group, names) in NODE_GROUPS {
-            ui.label(egui::RichText::new(*group).small().weak());
+            ui.label(theme::caption(group));
             for name in *names {
-                if ui
-                    .add_sized([ui.available_width(), 0.0], egui::Button::new(*name))
-                    .clicked()
-                {
+                let (rect, response) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 26.0),
+                    egui::Sense::click(),
+                );
+                let visuals = ui.style().interact(&response);
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(rect, 4.0, visuals.weak_bg_fill);
+                let left = rect.left_center();
+                painter.circle_filled(left + egui::vec2(13.0, 0.0), 4.0, editor::type_color(name));
+                painter.text(
+                    left + egui::vec2(26.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    name,
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    theme::TEXT,
+                );
+                if response.on_hover_text("Click to add").clicked() {
                     added = Some(*name);
                 }
             }
-            ui.add_space(4.0);
+            ui.add_space(8.0);
         }
         if let Some(name) = added {
             let changes = self.editor.add_node(name);
             self.handle(changes);
         }
-
-        ui.separator();
-        ui.heading("View");
-        ui.horizontal(|ui| {
-            if ui.button("Zoom in").clicked() {
-                self.editor.zoom(1.25);
-            }
-            if ui.button("Zoom out").clicked() {
-                self.editor.zoom(0.8);
-            }
-        });
-        ui.checkbox(&mut self.editor.wires.right_angles, "Right-angle wires");
-        ui.checkbox(&mut self.editor.wires.above_nodes, "Wires above nodes");
-        ui.label(
-            egui::RichText::new(
-                "Ctrl + wheel zooms at the pointer. Drag the background to pan. Right-click a \
-                 node to remove it, drag between pins to wire.",
-            )
-            .small()
-            .weak(),
-        );
-
-        ui.separator();
-        ui.heading("File");
-        ui.text_edit_singleline(&mut self.path);
-        ui.horizontal(|ui| {
-            if ui.button("Save").clicked() {
-                self.file_status = Some(self.save());
-            }
-            if ui.button("Load").clicked() {
-                self.file_status = Some(self.load());
-            }
-        });
-        if let Some(status) = &self.file_status {
-            ui.label(egui::RichText::new(status).small());
-        }
     }
 
-    fn save(&self) -> String {
-        match std::fs::write(&self.path, file::save(self.editor.document())) {
-            Ok(()) => format!("Saved to {}", self.path),
-            Err(error) => format!("Could not save, {error}"),
-        }
-    }
-
-    /// Replaces the graph with the file's, or leaves everything as it was on any error.
-    fn load(&mut self) -> String {
-        let text = match std::fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(error) => return format!("Could not read the file, {error}"),
-        };
-        match file::load(&text) {
-            Ok(document) => {
-                self.editor = Editor::new(document);
-                self.restart();
-                format!("Loaded {}", self.path)
-            }
-            Err(error) => format!("Not loaded, {error}"),
-        }
-    }
-
-    fn plots(&mut self, ui: &mut egui::Ui) {
-        let Run::Running { driver, plots, .. } = &self.run else {
-            // Keep the panel's space, otherwise it shrinks to nothing and stays small.
-            ui.label("No plots while the graph is invalid.");
-            ui.allocate_space(ui.available_size());
+    /// Asks what to do with unsaved changes before a command that would lose them.
+    fn confirm_unsaved(&mut self, ctx: &egui::Context) {
+        let Some(command) = self.confirming else {
             return;
         };
-        if plots.is_empty() {
-            ui.label("Add a Viewer and wire signals into it to plot them.");
-            ui.allocate_space(ui.available_size());
-            return;
-        }
-
-        if let View::One(index) = self.view
-            && index >= plots.len()
-        {
-            self.view = View::All;
-        }
-        if plots.len() > 1 {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.view, View::All, "All");
-                for index in 0..plots.len() {
-                    ui.selectable_value(
-                        &mut self.view,
-                        View::One(index),
-                        format!("Viewer {}", index + 1),
-                    );
-                }
-            });
-        }
-
-        let shown: Vec<usize> = match self.view {
-            View::All => (0..plots.len()).collect(),
-            View::One(index) => vec![index],
-        };
-        // The shown Viewers share the height equally, stacked from top to bottom.
-        let height = ui.available_height() / shown.len() as f32;
-        for index in shown {
-            let plot = &plots[index];
-            let since = driver.time() - plot.window.as_secs_f64();
-            let lines: Vec<Line> = plot
-                .lines
-                .iter()
-                .map(|line| {
-                    let points: Vec<[f64; 2]> = driver
-                        .history_of(line.node, line.port)
-                        .filter(|&(time, _)| time >= since)
-                        .map(|(time, Signal::Scalar(value))| [time, value])
-                        // egui refuses non-finite points, so never hand it one.
-                        .filter(|point| point.iter().all(|v| v.is_finite()))
-                        .collect();
-                    Line::new(line.label.as_str(), points)
-                })
-                .collect();
-
-            Plot::new(("viewer", index))
-                .height(height)
-                .legend(Legend::default())
-                .x_axis_label("time [s]")
-                .show(ui, |plot_ui| {
-                    for line in lines {
-                        plot_ui.line(line);
-                    }
+        let (mut save, mut discard, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::unique("unsaved changes"))
+            .frame(theme::dialog(&ctx.global_style()))
+            .show(ctx, |ui| {
+                ui.set_width(360.0);
+                ui.heading("Save changes?");
+                ui.label(format!(
+                    "{} has changes that are not saved yet.",
+                    self.file_name()
+                ));
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let button = egui::Button::new("Save").fill(theme::ACCENT.gamma_multiply(0.5));
+                    save = ui.add(button).clicked();
+                    discard = ui.button("Discard").clicked();
+                    cancel = ui.button("Cancel").clicked();
                 });
+            });
+        if save {
+            self.confirming = None;
+            self.after_save = Some(command);
+            self.execute(Command::Save, ctx);
+        } else if discard {
+            self.confirming = None;
+            self.execute(command, ctx);
+        } else if cancel || modal.should_close() {
+            self.confirming = None;
         }
     }
 
-    /// Each Plant as a beam rotating by its angle around a pivot. An observer only.
-    fn plant_view(&self, ui: &mut egui::Ui) {
-        ui.heading("Plant view");
-        let Run::Running { driver, plants, .. } = &self.run else {
-            ui.label("Not running.");
+    fn file_dialog(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.dialog else {
             return;
         };
-        if plants.is_empty() {
-            ui.label("No Plant in the graph.");
-            return;
+        let purpose = dialog.purpose();
+        match dialog.show(ctx) {
+            Some(Outcome::Chosen(path)) => {
+                self.dialog = None;
+                match purpose {
+                    Purpose::Open => self.load(path),
+                    Purpose::Save => self.save(path, ctx),
+                }
+            }
+            Some(Outcome::Cancelled) => {
+                self.dialog = None;
+                self.after_save = None;
+            }
+            None => {}
         }
+    }
 
-        let size = egui::vec2(ui.available_width(), 160.0);
-        for (number, &plant) in plants.iter().enumerate() {
-            let angle = driver
-                .history_of(plant, Plant::OUT_ANGLE)
-                .last()
-                .map(|(_, Signal::Scalar(angle))| angle)
-                .filter(|angle| angle.is_finite())
-                .unwrap_or(0.0);
-            ui.label(format!("Plant {}: {:.1}°", number + 1, angle.to_degrees()));
-
-            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let painter = ui.painter_at(rect);
-            let visuals = ui.visuals();
-            let center = rect.center();
-            let length = rect.width().min(rect.height()) * 0.45;
-            // Screen y points down, so a positive angle turns counterclockwise.
-            let tip = egui::vec2(angle.cos() as f32, -(angle.sin() as f32)) * length;
-
-            painter.line_segment(
-                [
-                    center - egui::vec2(length, 0.0),
-                    center + egui::vec2(length, 0.0),
-                ],
-                egui::Stroke::new(1.0, visuals.weak_text_color()),
-            );
-            painter.line_segment(
-                [center - tip, center + tip],
-                egui::Stroke::new(4.0, visuals.selection.bg_fill),
-            );
-            painter.circle_filled(center, 5.0, visuals.text_color());
+    /// Keeps the window title current, and asks before the window closes on unsaved changes.
+    fn window(&mut self, ctx: &egui::Context) {
+        let mark = if self.has_unsaved_changes() { "*" } else { "" };
+        let title = format!("{}{mark} - fei-loop", self.file_name());
+        if title != self.window_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
+        }
+        let closing = ctx.input(|input| input.viewport().close_requested());
+        if closing && !self.quitting && self.has_unsaved_changes() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirming = Some(Command::Quit);
         }
     }
 }
@@ -518,32 +573,66 @@ impl eframe::App for FeiLoopApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("controls").show(ui, |ui| self.controls(ui));
+        let ctx = ui.ctx().clone();
+        self.window(&ctx);
+        let mut command = self.shortcut(&ctx);
 
-        egui::Panel::left("node menu")
-            .resizable(true)
-            .default_size(170.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.side_menu(ui));
-            });
+        let bar = |x, y| {
+            egui::Frame::new()
+                .fill(theme::PANEL)
+                .inner_margin(egui::Margin::symmetric(x, y))
+        };
+        egui::Panel::top("menu bar")
+            .frame(bar(6, 3))
+            .show(ui, |ui| command = self.menu_bar(ui).or(command));
+        egui::Panel::top("toolbar")
+            .frame(bar(10, 6))
+            .show(ui, |ui| command = self.toolbar(ui).or(command));
+        egui::Panel::bottom("status bar")
+            .frame(bar(10, 3))
+            .show(ui, |ui| self.status_bar(ui));
 
-        // At most 70 % of the height, so the editor can't be pushed out of view.
-        let max_plot_height = ui.available_height() * 0.7;
-        egui::Panel::bottom("plots")
-            .resizable(true)
-            .default_size(320.0)
-            .min_size(120.0)
-            .max_size(max_plot_height)
-            .show(ui, |ui| self.plots(ui));
-
-        egui::Panel::right("plant view")
-            .resizable(true)
-            .default_size(220.0)
-            .show(ui, |ui| self.plant_view(ui));
-
-        egui::CentralPanel::default().show(ui, |ui| {
+        if self.panels.nodes {
+            egui::Panel::left("node library")
+                .frame(bar(10, 10))
+                .resizable(true)
+                .default_size(160.0)
+                .size_range(120.0..=280.0)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(ui, |ui| self.node_library(ui));
+                });
+        }
+        if self.panels.plots {
+            // At most 70 % of the height, so the editor always stays usable.
+            let max_height = ui.available_height() * 0.7;
+            egui::Panel::bottom("plots")
+                .frame(bar(8, 8))
+                .resizable(true)
+                .default_size(280.0)
+                .size_range(120.0..=max_height.max(120.0))
+                .show(ui, |ui| {
+                    views::plots(ui, &self.run, &self.editor, &mut self.view);
+                });
+        }
+        if self.panels.plant {
+            egui::Panel::right("plant view")
+                .frame(bar(10, 10))
+                .resizable(true)
+                .default_size(220.0)
+                .size_range(160.0..=360.0)
+                .show(ui, |ui| views::plant_view(ui, &self.run));
+        }
+        egui::CentralPanel::no_frame().show(ui, |ui| {
             let changes = self.editor.show(ui);
             self.handle(changes);
         });
+
+        if let Some(command) = command {
+            self.request(command, &ctx);
+        }
+        self.confirm_unsaved(&ctx);
+        self.file_dialog(&ctx);
     }
 }

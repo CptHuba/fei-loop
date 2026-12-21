@@ -90,6 +90,7 @@ Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance de
 - [x] First live plot (setpoint, angle and command of a fixed closed loop)
 - [x] Live signal plots from Viewer nodes, all at once or one Viewer at a time
 - [x] 2D plant view
+- [x] File menu with new, open, save and save as, and a prompt before losing changes
 
 **Platforms**
 - [x] Linux

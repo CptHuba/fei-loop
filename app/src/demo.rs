@@ -25,9 +25,9 @@ pub fn closed_loop() -> Document {
 
     // Far enough apart that nodes with their parameter fields don't overlap.
     let source = add("Source", 0.0, 0.0);
-    let pid = add("PID", 320.0, 0.0);
-    let plant = add("Plant", 600.0, 0.0);
-    let viewer = add("Viewer", 900.0, 160.0);
+    let pid = add("PID", 340.0, 0.0);
+    let plant = add("Plant", 720.0, 0.0);
+    let viewer = add("Viewer", 1080.0, 160.0);
 
     let wires = [
         (source, Source::OUT_VALUE, pid, Pid::IN_SETPOINT),
