@@ -1,7 +1,7 @@
 # Milestone 1: Live Node Editor on a Simple Plant
 
-**Status:** Accepted
-**Last updated:** 2026-12-20
+**Status:** Implemented (v0.1.0, 2026-12-21)
+**Last updated:** 2026-12-21
 
 ## Goal
 

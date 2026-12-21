@@ -1,7 +1,7 @@
 # Roadmap
 
 **Status:** Accepted
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 Everything beyond milestone 1 is an **ambition, not a commitment**. Order and content will be
 revisited after each milestone, based on what was learned.
@@ -13,9 +13,9 @@ Each completed milestone is tagged as a release: milestone 1 is `v0.1.0`, milest
 tags; fixes after a release are patch versions (`v0.1.1`). Versions stay `0.x` while the
 project is in early development.
 
-## Milestone 1: Live node editor on a simple plant
+## Milestone 1: Live node editor on a simple plant (done, v0.1.0)
 
-See [milestone-1.md](milestone-1.md).
+See [milestone-1.md](milestone-1.md). Completed 2026-12-21; all nine acceptance demo steps pass.
 
 ## Milestone 2: Quadcopter (proposed)
 

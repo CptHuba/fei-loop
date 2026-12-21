@@ -3,6 +3,7 @@
 [![CI](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml/badge.svg)](https://github.com/CptHuba/fei-loop/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 [![Rust edition 2024](https://img.shields.io/badge/rust-edition%202024-orange?logo=rust)](https://doc.rust-lang.org/edition-guide/rust-2024/)
+[![Release: v0.1.0](https://img.shields.io/badge/release-v0.1.0-green)](#progress)
 [![Status: early development](https://img.shields.io/badge/status-early%20development-yellow)](#progress)
 [![Claude](https://img.shields.io/badge/AI%20assisted-Claude-D97757)](https://claude.ai/)
 
@@ -11,8 +12,8 @@
 *fei* (飞, fēi) means *to fly*. The *loop* is the feedback loop at the heart of every flight
 controller: sense → control → actuate → sense again.
 
-> **Status: early development.** The architecture is decided and the first building blocks
-> exist, but there is no runnable application yet. See [Progress](#progress).
+> **Status: early development, v0.1.0.** Milestone 1 is complete: a live node editor drives
+> a simulated single-axis plant, with live plots and a 2D view. See [Progress](#progress).
 
 ## What it is
 
@@ -56,6 +57,8 @@ Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed i
 
 Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 
+Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance demo pass.
+
 **Design**
 - [x] Product vision and milestone 1 scope
 - [x] [ADR 0001](docs/adr/0001-execution-order-and-feedback-loops.md): execution order and feedback loops
@@ -90,7 +93,7 @@ Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
 
 **Platforms**
 - [x] Linux
-- [x] Windows (best-effort, built and tested in CI)
+- [x] Windows (best-effort, core and app built and tested in CI)
 
 ## Building
 
