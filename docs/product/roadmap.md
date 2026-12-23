@@ -1,7 +1,7 @@
 # Roadmap
 
 **Status:** Accepted
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-23
 
 Everything beyond milestone 1 is an **ambition, not a commitment**. Order and content will be
 revisited after each milestone, based on what was learned.
@@ -17,13 +17,15 @@ project is in early development.
 
 See [milestone-1.md](milestone-1.md). Completed 2026-12-21; all nine acceptance demo steps pass.
 
-## Milestone 2: Quadcopter (proposed)
+## Milestone 2: Quadcopter (accepted)
+
+See [milestone-2.md](milestone-2.md) for the scope and acceptance demo.
 
 - Full 6-DOF rigid-body quadcopter with quaternion attitude
 - `Vec3` and `Quaternion` signal types, and the validator's type check (ADR 0003, deferred
   from milestone 1)
 - Motor mixing: from body torques and thrust to four motor commands
-- Cascaded control: rate → attitude (position control as a possible extension)
+- Cascaded control: rate → attitude, plus altitude hold
 - 3D view of the vehicle
 - Validates quality goal 1: the quadcopter plugs in without engine changes
 
@@ -47,6 +49,9 @@ See [milestone-1.md](milestone-1.md). Completed 2026-12-21; all nine acceptance 
 - Analysis tools: linearization, Bode plots, stability margins
 - Automatic tuning
 - Graph file format versioning
+- Horizontal position control for the quadcopter
+- Raising thrust with tilt, so altitude does not dip
+- Wind, ground contact and ground effect
 - Fixed-wing aircraft
 - Formal verification with Aeneas (Rust → Lean/Rocq models), starting with the validator:
   the execution order respects every feedthrough edge, and a graph is rejected if and only

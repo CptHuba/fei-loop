@@ -9,6 +9,7 @@ what has been decided, and why.
 |---|---|
 | [`product/vision.md`](product/vision.md) | Product vision: purpose, user, identity, goals, non-goals, quality goals |
 | [`product/milestone-1.md`](product/milestone-1.md) | Scope, requirements and acceptance demo for the first milestone |
+| [`product/milestone-2.md`](product/milestone-2.md) | Scope, requirements and acceptance demo for the quadcopter milestone |
 | [`product/roadmap.md`](product/roadmap.md) | Later milestones and long-term ambitions |
 | [`product/glossary.md`](product/glossary.md) | Shared vocabulary (control, simulation and graph terms) |
 | [`adr/`](adr/README.md) | Architecture Decision Records |
