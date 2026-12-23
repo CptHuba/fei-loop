@@ -6,7 +6,6 @@ use fei_loop::graph::{Connection, Graph};
 use fei_loop::nodes::AnyNode;
 use fei_loop::nodes::plant::{Plant, PlantParams};
 use fei_loop::nodes::source::{Source, SourceParams};
-use fei_loop::signal::Signal;
 use fei_loop::validator;
 
 const TORQUE: f64 = 2.0;
@@ -70,7 +69,7 @@ fn source_drives_plant_like_semi_implicit_euler() {
         engine.step();
     }
 
-    let Signal::Scalar(angle) = engine.output(1, 0);
+    let angle = engine.output(1, 0).scalar();
     assert_close(angle, expected_angle());
 }
 
@@ -93,6 +92,6 @@ fn node_order_in_vec_does_not_matter() {
         engine.step();
     }
 
-    let Signal::Scalar(angle) = engine.output(0, 0);
+    let angle = engine.output(0, 0).scalar();
     assert_close(angle, expected_angle());
 }

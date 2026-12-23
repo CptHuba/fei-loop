@@ -60,7 +60,7 @@ impl Node for Plant {
     }
 
     fn update(&mut self, inputs: &Inputs, ctx: &StepContext) {
-        let Signal::Scalar(torque) = inputs.one(Self::IN_ACTUATOR);
+        let torque = inputs.scalar(Self::IN_ACTUATOR);
         let acceleration = (torque - self.params.damping * self.state.rate) / self.params.inertia;
         self.state.rate += acceleration * ctx.dt;
         self.state.angle += self.state.rate * ctx.dt;
@@ -146,8 +146,8 @@ mod tests {
             &mut Outputs::new(&mut outputs),
         );
 
-        let Signal::Scalar(angle) = outputs[Plant::OUT_ANGLE];
-        let Signal::Scalar(rate) = outputs[Plant::OUT_RATE];
+        let angle = outputs[Plant::OUT_ANGLE].scalar();
+        let rate = outputs[Plant::OUT_RATE].scalar();
         (angle, rate)
     }
 

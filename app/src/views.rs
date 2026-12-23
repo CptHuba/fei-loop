@@ -5,7 +5,6 @@ use egui_plot::{Corner, Legend, Line, Plot};
 
 use fei_loop::driver::LiveDriver;
 use fei_loop::nodes::plant::Plant;
-use fei_loop::signal::Signal;
 
 use crate::editor::Editor;
 use crate::run::{Run, ViewerPlot};
@@ -109,7 +108,7 @@ fn plot(
             let points: Vec<[f64; 2]> = driver
                 .history_of(line.node, line.port)
                 .filter(|&(time, _)| time >= since)
-                .map(|(time, Signal::Scalar(value))| [time, value])
+                .map(|(time, signal)| [time, signal.scalar()])
                 // egui refuses non-finite points, so never hand it one.
                 .filter(|point| point.iter().all(|v| v.is_finite()))
                 .collect();
@@ -176,7 +175,7 @@ pub fn plant_view(ui: &mut egui::Ui, run: &Run) {
                 let angle = driver
                     .history_of(plant, Plant::OUT_ANGLE)
                     .last()
-                    .map(|(_, Signal::Scalar(angle))| angle)
+                    .map(|(_, signal)| signal.scalar())
                     .filter(|angle| angle.is_finite())
                     .unwrap_or(0.0);
                 theme::card().show(ui, |ui| {

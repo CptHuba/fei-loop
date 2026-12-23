@@ -1,11 +1,17 @@
+use crate::math::{Quaternion, Vec3};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignalType {
     Scalar,
+    Vec3,
+    Quaternion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Signal {
     Scalar(f64),
+    Vec3(Vec3),
+    Quaternion(Quaternion),
 }
 
 impl Signal {
@@ -13,12 +19,68 @@ impl Signal {
     pub fn is_finite(&self) -> bool {
         match self {
             Signal::Scalar(value) => value.is_finite(),
+            Signal::Vec3(value) => value.is_finite(),
+            Signal::Quaternion(value) => value.is_finite(),
+        }
+    }
+
+    /// The value of a `Scalar` signal.
+    ///
+    /// Panics for any other type. Ports declare their types, so a mismatch here is a bug in
+    /// the program and not something a graph should be able to cause.
+    #[track_caller]
+    pub fn scalar(&self) -> f64 {
+        match self {
+            Signal::Scalar(value) => *value,
+            other => panic!("expected a Scalar signal, got {:?}", other.signal_type()),
         }
     }
 
     pub fn signal_type(&self) -> SignalType {
         match self {
             Signal::Scalar(_) => SignalType::Scalar,
+            Signal::Vec3(_) => SignalType::Vec3,
+            Signal::Quaternion(_) => SignalType::Quaternion,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scalar_returns_the_value() {
+        assert_eq!(Signal::Scalar(1.5).scalar(), 1.5);
+    }
+
+    #[test]
+    #[should_panic(expected = "expected a Scalar signal, got Vec3")]
+    fn scalar_refuses_another_type() {
+        Signal::Vec3(Vec3::ZERO).scalar();
+    }
+
+    #[test]
+    fn signal_type_matches_the_value() {
+        assert_eq!(Signal::Scalar(0.0).signal_type(), SignalType::Scalar);
+        assert_eq!(Signal::Vec3(Vec3::ZERO).signal_type(), SignalType::Vec3);
+        assert_eq!(
+            Signal::Quaternion(Quaternion::IDENTITY).signal_type(),
+            SignalType::Quaternion
+        );
+    }
+
+    #[test]
+    fn a_non_finite_component_makes_the_signal_not_finite() {
+        let bad = Vec3 {
+            x: 0.0,
+            y: f64::NAN,
+            z: 0.0,
+        };
+
+        assert!(Signal::Vec3(Vec3::ZERO).is_finite());
+        assert!(!Signal::Vec3(bad).is_finite());
+        assert!(!Signal::Scalar(f64::INFINITY).is_finite());
+        assert!(Signal::Quaternion(Quaternion::IDENTITY).is_finite());
     }
 }

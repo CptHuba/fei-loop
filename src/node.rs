@@ -42,6 +42,12 @@ impl<'a> Inputs<'a> {
         );
         slice[0]
     }
+
+    /// The value on port `i` as a scalar. Only for `One` ports that declare `Scalar`.
+    #[track_caller]
+    pub fn scalar(&self, i: usize) -> f64 {
+        self.one(i).scalar()
+    }
 }
 
 /// Write view of one node's outputs for the current step.

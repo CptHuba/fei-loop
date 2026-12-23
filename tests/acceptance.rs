@@ -8,7 +8,6 @@ use fei_loop::nodes::noise::{Noise, NoiseParams};
 use fei_loop::nodes::pid::{Pid, PidParams};
 use fei_loop::nodes::plant::{Plant, PlantParams};
 use fei_loop::nodes::source::{Source, SourceParams};
-use fei_loop::signal::Signal;
 use fei_loop::validator::validate;
 
 fn wire(from_node: usize, from_output: usize, to_node: usize, to_input: usize) -> Connection {
@@ -22,11 +21,6 @@ fn wire(from_node: usize, from_output: usize, to_node: usize, to_input: usize) -
 
 fn engine(graph: Graph, dt: f64) -> Engine {
     Engine::new(validate(graph).expect("the test graph is valid"), dt)
-}
-
-fn scalar(signal: Signal) -> f64 {
-    let Signal::Scalar(value) = signal;
-    value
 }
 
 #[test]
@@ -56,7 +50,7 @@ fn open_loop_plant_matches_the_analytical_parabola() {
     // Outputs come from the start of the last step, so the angle has had steps - 1 updates.
     let t = (steps - 1) as f64 * dt;
     let expected = 0.5 * (torque / inertia) * t * t;
-    let angle = scalar(engine.output(1, Plant::OUT_ANGLE));
+    let angle = engine.output(1, Plant::OUT_ANGLE).scalar();
 
     let relative_error = (angle - expected).abs() / expected;
     assert!(
@@ -126,7 +120,7 @@ fn record(graph: Graph) -> Vec<Vec<f64>> {
             engine.step();
             outputs
                 .iter()
-                .map(|&(node, port)| scalar(engine.output(node, port)))
+                .map(|&(node, port)| engine.output(node, port).scalar())
                 .collect()
         })
         .collect()

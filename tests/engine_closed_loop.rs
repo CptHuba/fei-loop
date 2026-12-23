@@ -6,7 +6,6 @@ use fei_loop::nodes::AnyNode;
 use fei_loop::nodes::pid::{Pid, PidParams};
 use fei_loop::nodes::plant::{Plant, PlantParams};
 use fei_loop::nodes::source::{Source, SourceParams};
-use fei_loop::signal::Signal;
 use fei_loop::validator;
 
 const DT: f64 = 0.01;
@@ -48,11 +47,6 @@ fn closed_loop() -> Graph {
     }
 }
 
-fn scalar(signal: Signal) -> f64 {
-    let Signal::Scalar(value) = signal;
-    value
-}
-
 #[test]
 fn pid_brings_the_plant_to_the_setpoint() {
     // The loop passes through the Plant's non-feedthrough input, so it is valid.
@@ -65,8 +59,8 @@ fn pid_brings_the_plant_to_the_setpoint() {
     }
 
     // The angle settles on the setpoint and comes to rest.
-    let angle = scalar(engine.output(2, Plant::OUT_ANGLE));
-    let rate = scalar(engine.output(2, Plant::OUT_RATE));
+    let angle = engine.output(2, Plant::OUT_ANGLE).scalar();
+    let rate = engine.output(2, Plant::OUT_RATE).scalar();
     assert!((angle - 1.0).abs() < 1e-3, "angle = {angle}");
     assert!(rate.abs() < 1e-3, "rate = {rate}");
 }
@@ -81,5 +75,5 @@ fn plant_stays_at_rest_before_the_step() {
         engine.step();
     }
 
-    assert_eq!(scalar(engine.output(2, Plant::OUT_ANGLE)), 0.0);
+    assert_eq!(engine.output(2, Plant::OUT_ANGLE).scalar(), 0.0);
 }

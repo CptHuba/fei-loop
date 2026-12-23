@@ -94,8 +94,7 @@ mod tests {
         // No input ports, no values, and port_starts holds only the total (0).
         source.compute_outputs(&Inputs::new(&[], &[0]), &ctx, &mut output_view);
         // output_view is not used anymore, so its borrow has ended and outputs can be read.
-        let Signal::Scalar(value) = outputs[Source::OUT_VALUE];
-        value
+        outputs[Source::OUT_VALUE].scalar()
     }
 
     #[test]

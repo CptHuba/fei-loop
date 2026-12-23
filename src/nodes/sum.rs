@@ -20,7 +20,7 @@ impl Sum {
 
 /// Sum of scalar signals.
 fn total(signals: &[Signal]) -> f64 {
-    signals.iter().map(|&Signal::Scalar(v)| v).sum()
+    signals.iter().map(|signal| signal.scalar()).sum()
 }
 
 impl Node for Sum {
@@ -71,8 +71,7 @@ mod tests {
             &ctx,
             &mut Outputs::new(&mut outputs),
         );
-        let Signal::Scalar(sum) = outputs[Sum::OUT_SUM];
-        sum
+        outputs[Sum::OUT_SUM].scalar()
     }
 
     #[test]

@@ -55,7 +55,7 @@ impl LowPass {
 
 impl Node for LowPass {
     fn compute_outputs(&self, inputs: &Inputs, ctx: &StepContext, outputs: &mut Outputs) {
-        let Signal::Scalar(input) = inputs.one(Self::IN_SIGNAL);
+        let input = inputs.scalar(Self::IN_SIGNAL);
         outputs.set(
             Self::OUT_SIGNAL,
             Signal::Scalar(self.filtered(input, ctx.dt)),
@@ -63,7 +63,7 @@ impl Node for LowPass {
     }
 
     fn update(&mut self, inputs: &Inputs, ctx: &StepContext) {
-        let Signal::Scalar(input) = inputs.one(Self::IN_SIGNAL);
+        let input = inputs.scalar(Self::IN_SIGNAL);
         self.state = Some(self.filtered(input, ctx.dt));
     }
 

@@ -58,7 +58,7 @@ impl Noise {
 
 impl Node for Noise {
     fn compute_outputs(&self, inputs: &Inputs, _ctx: &StepContext, outputs: &mut Outputs) {
-        let Signal::Scalar(input) = inputs.one(Self::IN_SIGNAL);
+        let input = inputs.scalar(Self::IN_SIGNAL);
         let noisy = input + self.params.std_dev.abs() * self.state.next;
         outputs.set(Self::OUT_SIGNAL, Signal::Scalar(noisy));
     }

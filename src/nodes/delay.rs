@@ -61,7 +61,7 @@ impl Node for Delay {
     }
 
     fn update(&mut self, inputs: &Inputs, _ctx: &StepContext) {
-        let Signal::Scalar(input) = inputs.one(Self::IN_SIGNAL);
+        let input = inputs.scalar(Self::IN_SIGNAL);
         self.buffer.pop_front();
         self.buffer.push_back(input);
     }

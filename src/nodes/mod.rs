@@ -162,8 +162,7 @@ pub(crate) mod testing {
                 let mut outputs = [Signal::Scalar(0.0)];
                 node.compute_outputs(&inputs, &ctx, &mut Outputs::new(&mut outputs));
                 node.update(&inputs, &ctx);
-                let Signal::Scalar(output) = outputs[0];
-                output
+                outputs[0].scalar()
             })
             .collect()
     }

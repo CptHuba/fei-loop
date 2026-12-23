@@ -170,8 +170,8 @@ struct Evaluation {
 
 impl Node for Pid {
     fn compute_outputs(&self, inputs: &Inputs, ctx: &StepContext, outputs: &mut Outputs) {
-        let Signal::Scalar(setpoint) = inputs.one(Self::IN_SETPOINT);
-        let Signal::Scalar(measurement) = inputs.one(Self::IN_MEASUREMENT);
+        let setpoint = inputs.scalar(Self::IN_SETPOINT);
+        let measurement = inputs.scalar(Self::IN_MEASUREMENT);
 
         let evaluation = self.evaluate(setpoint, measurement, ctx.dt);
 
@@ -180,8 +180,8 @@ impl Node for Pid {
     }
 
     fn update(&mut self, inputs: &Inputs, ctx: &StepContext) {
-        let Signal::Scalar(setpoint) = inputs.one(Self::IN_SETPOINT);
-        let Signal::Scalar(measurement) = inputs.one(Self::IN_MEASUREMENT);
+        let setpoint = inputs.scalar(Self::IN_SETPOINT);
+        let measurement = inputs.scalar(Self::IN_MEASUREMENT);
 
         // Same pure computation as the output phase, so the integral stored here is exactly
         // the one the command was based on.
@@ -261,8 +261,8 @@ mod tests {
         pid.compute_outputs(&inputs, &ctx, &mut Outputs::new(&mut outputs));
         pid.update(&inputs, &ctx);
 
-        let Signal::Scalar(command) = outputs[Pid::OUT_COMMAND];
-        let Signal::Scalar(error) = outputs[Pid::OUT_ERROR];
+        let command = outputs[Pid::OUT_COMMAND].scalar();
+        let error = outputs[Pid::OUT_ERROR].scalar();
         (command, error)
     }
 
