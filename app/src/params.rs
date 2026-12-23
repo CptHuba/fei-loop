@@ -7,6 +7,7 @@ use eframe::egui;
 use fei_loop::document::NodeId;
 use fei_loop::math::Vec3;
 use fei_loop::nodes::NodeSpec;
+use fei_loop::nodes::mixer::MixerParams;
 use fei_loop::nodes::pid::OutputLimits;
 use fei_loop::nodes::quadcopter::QuadcopterParams;
 use fei_loop::nodes::source::SourceParams;
@@ -34,6 +35,7 @@ pub fn edit(ui: &mut egui::Ui, id: NodeId, spec: &mut NodeSpec) -> bool {
                     changed | number(ui, "initial rate", &mut params.initial_rate, 0.01)
                 }
                 NodeSpec::Quadcopter(params) => quadcopter(ui, params),
+                NodeSpec::Mixer(params) => mixer(ui, params),
                 NodeSpec::LowPass(params) => {
                     at_least_zero(ui, "time constant [s]", &mut params.time_constant)
                 }
@@ -153,6 +155,13 @@ fn quadcopter(ui: &mut egui::Ui, params: &mut QuadcopterParams) -> bool {
             0.05,
             f64::MIN,
         )
+}
+
+fn mixer(ui: &mut egui::Ui, params: &mut MixerParams) -> bool {
+    let mut changed = positive(ui, "arm length [m]", &mut params.arm_length);
+    changed |= coefficient(ui, "thrust coeff.", &mut params.thrust_coefficient);
+    changed |= coefficient(ui, "torque coeff.", &mut params.torque_coefficient);
+    changed | at_least_zero(ui, "max speed [rad/s]", &mut params.max_rotor_speed)
 }
 
 fn source(ui: &mut egui::Ui, id: NodeId, params: &mut SourceParams) -> bool {

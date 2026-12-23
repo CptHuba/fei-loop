@@ -19,6 +19,7 @@ use fei_loop::document::{Document, Edit, NodeId, Position, Wire};
 use fei_loop::nodes::NodeSpec;
 use fei_loop::nodes::delay::DelayParams;
 use fei_loop::nodes::low_pass::LowPassParams;
+use fei_loop::nodes::mixer::MixerParams;
 use fei_loop::nodes::noise::NoiseParams;
 use fei_loop::nodes::pid::PidParams;
 use fei_loop::nodes::plant::PlantParams;
@@ -32,7 +33,7 @@ use crate::views::dot;
 /// The node types by group, in menu order.
 pub const NODE_GROUPS: &[(&str, &[&str])] = &[
     ("Signals", &["Source", "Noise", "Split"]),
-    ("Control", &["PID", "Sum", "Low-pass", "Delay"]),
+    ("Control", &["PID", "Sum", "Low-pass", "Delay", "Mixer"]),
     ("Vehicle", &["Plant", "Quadcopter"]),
     ("Observe", &["Viewer"]),
 ];
@@ -651,6 +652,7 @@ pub fn default_specs() -> Vec<(&'static str, NodeSpec)> {
             "Quadcopter",
             NodeSpec::Quadcopter(QuadcopterParams::default()),
         ),
+        ("Mixer", NodeSpec::Mixer(MixerParams::default())),
         ("Sum", NodeSpec::Sum),
         ("Split", NodeSpec::Split),
         (

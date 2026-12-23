@@ -268,6 +268,7 @@ impl Node for Quadcopter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nodes::mixer::{Mixer, MixerParams};
 
     /// Starts away from the origin, with a different value on every axis.
     fn quadcopter() -> Quadcopter {
@@ -578,6 +579,34 @@ mod tests {
             z: 0.0,
         };
         assert!((thrust - 10.4).abs() < 1e-9, "{thrust}");
+        assert_close(torque, expected, 1e-9);
+    }
+
+    /// The mixer has its own table of signs, so this keeps the two in step.
+    #[test]
+    fn mixer_commands_give_the_wanted_thrust_and_torque() {
+        let wanted = [9.81, 0.1, -0.2, 0.02];
+        let ctx = StepContext {
+            step_index: 0,
+            dt: 0.001,
+        };
+        let mut speeds = [Signal::Scalar(0.0); 4];
+        Mixer::new(MixerParams::default()).compute_outputs(
+            &Inputs::new(&wanted.map(Signal::Scalar), &[0, 1, 2, 3, 4]),
+            &ctx,
+            &mut Outputs::new(&mut speeds),
+        );
+        let mut quadcopter = quadcopter();
+        quadcopter.state.rotor_speeds = speeds.map(|speed| speed.scalar());
+
+        let (thrust, torque) = quadcopter.thrust_and_torque();
+
+        assert!((thrust - wanted[0]).abs() < 1e-9, "{thrust}");
+        let expected = Vec3 {
+            x: wanted[1],
+            y: wanted[2],
+            z: wanted[3],
+        };
         assert_close(torque, expected, 1e-9);
     }
 

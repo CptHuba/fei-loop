@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod delay;
 pub mod low_pass;
+pub mod mixer;
 pub mod noise;
 pub mod pid;
 pub mod plant;
@@ -21,6 +22,7 @@ use crate::node::{Inputs, Node, NodeDescriptor, Outputs, ParamChange, StepContex
 pub enum NodeSpec {
     Delay(delay::DelayParams),
     LowPass(low_pass::LowPassParams),
+    Mixer(mixer::MixerParams),
     Noise(noise::NoiseParams),
     Pid(pid::PidParams),
     Plant(plant::PlantParams),
@@ -37,6 +39,7 @@ impl NodeSpec {
         match self {
             NodeSpec::Delay(params) => AnyNode::Delay(delay::Delay::new(params.clone())),
             NodeSpec::LowPass(params) => AnyNode::LowPass(low_pass::LowPass::new(params.clone())),
+            NodeSpec::Mixer(params) => AnyNode::Mixer(mixer::Mixer::new(params.clone())),
             NodeSpec::Noise(params) => AnyNode::Noise(noise::Noise::new(params.clone())),
             NodeSpec::Pid(params) => AnyNode::Pid(pid::Pid::new(params.clone())),
             NodeSpec::Plant(params) => AnyNode::Plant(plant::Plant::new(params.clone())),
@@ -55,6 +58,7 @@ impl NodeSpec {
         match self {
             NodeSpec::Delay(_) => delay::Delay::describe(),
             NodeSpec::LowPass(_) => low_pass::LowPass::describe(),
+            NodeSpec::Mixer(_) => mixer::Mixer::describe(),
             NodeSpec::Noise(_) => noise::Noise::describe(),
             NodeSpec::Pid(_) => pid::Pid::describe(),
             NodeSpec::Plant(_) => plant::Plant::describe(),
@@ -72,6 +76,7 @@ impl NodeSpec {
 pub enum AnyNode {
     Delay(delay::Delay),
     LowPass(low_pass::LowPass),
+    Mixer(mixer::Mixer),
     Noise(noise::Noise),
     Pid(pid::Pid),
     Plant(plant::Plant),
@@ -87,6 +92,7 @@ impl AnyNode {
         match self {
             AnyNode::Delay(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::LowPass(node) => node.compute_outputs(inputs, ctx, outputs),
+            AnyNode::Mixer(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Noise(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Pid(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Plant(node) => node.compute_outputs(inputs, ctx, outputs),
@@ -102,6 +108,7 @@ impl AnyNode {
         match self {
             AnyNode::Delay(node) => node.update(inputs, ctx),
             AnyNode::LowPass(node) => node.update(inputs, ctx),
+            AnyNode::Mixer(node) => node.update(inputs, ctx),
             AnyNode::Noise(node) => node.update(inputs, ctx),
             AnyNode::Pid(node) => node.update(inputs, ctx),
             AnyNode::Plant(node) => node.update(inputs, ctx),
@@ -117,6 +124,7 @@ impl AnyNode {
         match self {
             AnyNode::Delay(node) => node.reset(),
             AnyNode::LowPass(node) => node.reset(),
+            AnyNode::Mixer(node) => node.reset(),
             AnyNode::Noise(node) => node.reset(),
             AnyNode::Pid(node) => node.reset(),
             AnyNode::Plant(node) => node.reset(),
@@ -134,6 +142,7 @@ impl AnyNode {
         match (self, spec) {
             (AnyNode::Delay(node), NodeSpec::Delay(p)) => node.set_params(p.clone()),
             (AnyNode::LowPass(node), NodeSpec::LowPass(p)) => node.set_params(p.clone()),
+            (AnyNode::Mixer(node), NodeSpec::Mixer(p)) => node.set_params(p.clone()),
             (AnyNode::Noise(node), NodeSpec::Noise(p)) => node.set_params(p.clone()),
             (AnyNode::Pid(node), NodeSpec::Pid(p)) => node.set_params(p.clone()),
             (AnyNode::Plant(node), NodeSpec::Plant(p)) => node.set_params(p.clone()),
@@ -150,6 +159,7 @@ impl AnyNode {
         match self {
             AnyNode::Delay(_) => delay::Delay::describe(),
             AnyNode::LowPass(_) => low_pass::LowPass::describe(),
+            AnyNode::Mixer(_) => mixer::Mixer::describe(),
             AnyNode::Noise(_) => noise::Noise::describe(),
             AnyNode::Pid(_) => pid::Pid::describe(),
             AnyNode::Plant(_) => plant::Plant::describe(),
