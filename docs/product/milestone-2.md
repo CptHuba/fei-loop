@@ -113,8 +113,34 @@ Starting guesses, to be confirmed or changed once the physics runs:
 2. **Integration.** Which method advances the rigid body, and how does the quaternion stay
    normalized?
 3. **Motor layout.** How are the motors numbered, and which way does each one spin?
+   *Answered 2026-12-23:* an X layout, numbered counterclockwise as seen from above.
+
+   | Motor | Position | Spin (from above) | Roll | Pitch | Yaw |
+   |---|---|---|---|---|---|
+   | 1 | front left (+x, +y) | clockwise | + | − | + |
+   | 2 | back left (−x, +y) | counterclockwise | + | + | − |
+   | 3 | back right (−x, −y) | clockwise | − | + | + |
+   | 4 | front right (+x, −y) | counterclockwise | − | − | − |
+
+   The signs show the torque on the frame when that motor speeds up. Positive roll lowers
+   the right side, positive pitch lowers the nose, and positive yaw turns left.
 4. **3D rendering.** Which technology draws the view? A new dependency needs an ADR.
 5. **Vehicle values.** Which real quadcopter do the default parameters resemble?
+   *Answered 2026-12-23:* none in particular. The values are plausible for a calm 1 kg
+   quadcopter, not measured from a real one.
+
+   | Parameter | Default |
+   |---|---|
+   | Mass | 1 kg |
+   | Arm length | 0.2 m |
+   | Inertia (x, y, z) | 0.01, 0.01, 0.02 kg·m² |
+   | Thrust coefficient | 1e-5 N/(rad/s)² |
+   | Torque coefficient | 1.5e-7 N·m/(rad/s)² |
+   | Maximum rotor speed | 1000 rad/s |
+   | Motor lag (time constant) | 0.05 s |
+
+   Each motor hovers at √(m·g / 4k), about 495 rad/s. Full thrust is about four times the
+   weight.
 
 ## Proposed order of work
 
