@@ -6,5 +6,6 @@ pub mod graph;
 pub mod math;
 pub mod node;
 pub mod nodes;
+pub mod physics;
 pub mod signal;
 pub mod validator;

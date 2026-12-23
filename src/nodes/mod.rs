@@ -5,6 +5,7 @@ pub mod low_pass;
 pub mod noise;
 pub mod pid;
 pub mod plant;
+pub mod quadcopter;
 pub mod source;
 pub mod split;
 pub mod sum;
