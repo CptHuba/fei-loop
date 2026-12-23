@@ -3,6 +3,7 @@ pub mod driver;
 pub mod engine;
 pub mod file;
 pub mod graph;
+pub mod math;
 pub mod node;
 pub mod nodes;
 pub mod signal;
