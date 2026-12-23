@@ -36,6 +36,15 @@ impl Signal {
         }
     }
 
+    /// The value of a `Vec3` signal. Panics for any other type, like `scalar`.
+    #[track_caller]
+    pub fn vec3(&self) -> Vec3 {
+        match self {
+            Signal::Vec3(value) => *value,
+            other => panic!("expected a Vec3 signal, got {:?}", other.signal_type()),
+        }
+    }
+
     pub fn signal_type(&self) -> SignalType {
         match self {
             Signal::Scalar(_) => SignalType::Scalar,
@@ -58,6 +67,23 @@ mod tests {
     #[should_panic(expected = "expected a Scalar signal, got Vec3")]
     fn scalar_refuses_another_type() {
         Signal::Vec3(Vec3::ZERO).scalar();
+    }
+
+    #[test]
+    fn vec3_returns_the_value() {
+        let value = Vec3 {
+            x: 1.0,
+            y: -2.0,
+            z: 3.0,
+        };
+
+        assert_eq!(Signal::Vec3(value).vec3(), value);
+    }
+
+    #[test]
+    #[should_panic(expected = "expected a Vec3 signal, got Scalar")]
+    fn vec3_refuses_another_type() {
+        Signal::Scalar(1.0).vec3();
     }
 
     #[test]

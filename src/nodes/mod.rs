@@ -6,6 +6,7 @@ pub mod noise;
 pub mod pid;
 pub mod plant;
 pub mod source;
+pub mod split;
 pub mod sum;
 pub mod viewer;
 
@@ -25,6 +26,7 @@ pub enum NodeSpec {
     Source(source::SourceParams),
     Sum,
     Viewer(viewer::ViewerParams),
+    Split,
 }
 
 impl NodeSpec {
@@ -39,6 +41,7 @@ impl NodeSpec {
             NodeSpec::Source(params) => AnyNode::Source(source::Source::new(params.clone())),
             NodeSpec::Sum => AnyNode::Sum(sum::Sum::new()),
             NodeSpec::Viewer(params) => AnyNode::Viewer(viewer::Viewer::new(params.clone())),
+            NodeSpec::Split => AnyNode::Split(split::Split::new()),
         }
     }
 
@@ -53,6 +56,7 @@ impl NodeSpec {
             NodeSpec::Source(_) => source::Source::describe(),
             NodeSpec::Sum => sum::Sum::describe(),
             NodeSpec::Viewer(_) => viewer::Viewer::describe(),
+            NodeSpec::Split => split::Split::describe(),
         }
     }
 }
@@ -68,6 +72,7 @@ pub enum AnyNode {
     Source(source::Source),
     Sum(sum::Sum),
     Viewer(viewer::Viewer),
+    Split(split::Split),
 }
 
 impl AnyNode {
@@ -81,6 +86,7 @@ impl AnyNode {
             AnyNode::Source(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Sum(node) => node.compute_outputs(inputs, ctx, outputs),
             AnyNode::Viewer(node) => node.compute_outputs(inputs, ctx, outputs),
+            AnyNode::Split(node) => node.compute_outputs(inputs, ctx, outputs),
         }
     }
 
@@ -94,6 +100,7 @@ impl AnyNode {
             AnyNode::Source(node) => node.update(inputs, ctx),
             AnyNode::Sum(node) => node.update(inputs, ctx),
             AnyNode::Viewer(node) => node.update(inputs, ctx),
+            AnyNode::Split(node) => node.update(inputs, ctx),
         }
     }
 
@@ -107,6 +114,7 @@ impl AnyNode {
             AnyNode::Source(node) => node.reset(),
             AnyNode::Sum(node) => node.reset(),
             AnyNode::Viewer(node) => node.reset(),
+            AnyNode::Split(node) => node.reset(),
         }
     }
 
@@ -122,6 +130,7 @@ impl AnyNode {
             (AnyNode::Source(node), NodeSpec::Source(p)) => node.set_params(p.clone()),
             (AnyNode::Sum(_), NodeSpec::Sum) => ParamChange::Live,
             (AnyNode::Viewer(node), NodeSpec::Viewer(p)) => node.set_params(p.clone()),
+            (AnyNode::Split(_), NodeSpec::Split) => ParamChange::Live,
             _ => ParamChange::NeedsRestart,
         }
     }
@@ -136,6 +145,7 @@ impl AnyNode {
             AnyNode::Source(_) => source::Source::describe(),
             AnyNode::Sum(_) => sum::Sum::describe(),
             AnyNode::Viewer(_) => viewer::Viewer::describe(),
+            AnyNode::Split(_) => split::Split::describe(),
         }
     }
 }

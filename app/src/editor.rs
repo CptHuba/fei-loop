@@ -30,7 +30,7 @@ use crate::views::dot;
 
 /// The node types by group, in menu order.
 pub const NODE_GROUPS: &[(&str, &[&str])] = &[
-    ("Signals", &["Source", "Noise"]),
+    ("Signals", &["Source", "Noise", "Split"]),
     ("Control", &["PID", "Sum", "Low-pass", "Delay"]),
     ("Vehicle", &["Plant"]),
     ("Observe", &["Viewer"]),
@@ -647,6 +647,7 @@ fn default_specs() -> Vec<(&'static str, NodeSpec)> {
             }),
         ),
         ("Sum", NodeSpec::Sum),
+        ("Split", NodeSpec::Split),
         (
             "Noise",
             NodeSpec::Noise(NoiseParams {

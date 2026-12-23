@@ -56,7 +56,7 @@ pub fn edit(ui: &mut egui::Ui, id: NodeId, spec: &mut NodeSpec) -> bool {
                     params.window = Duration::from_secs_f64(seconds);
                     changed
                 }
-                NodeSpec::Sum => false,
+                NodeSpec::Sum | NodeSpec::Split => false,
             };
         });
     changed
@@ -64,7 +64,7 @@ pub fn edit(ui: &mut egui::Ui, id: NodeId, spec: &mut NodeSpec) -> bool {
 
 /// Whether a node type has any parameters to show.
 pub fn has_params(spec: &NodeSpec) -> bool {
-    !matches!(spec, NodeSpec::Sum)
+    !matches!(spec, NodeSpec::Sum | NodeSpec::Split)
 }
 
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, speed: f64) -> bool {

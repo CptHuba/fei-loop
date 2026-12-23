@@ -1,3 +1,4 @@
+use crate::math::Vec3;
 use crate::signal::{Signal, SignalType};
 
 pub trait Node {
@@ -47,6 +48,12 @@ impl<'a> Inputs<'a> {
     #[track_caller]
     pub fn scalar(&self, i: usize) -> f64 {
         self.one(i).scalar()
+    }
+
+    /// The value on port `i` as a vector. Only for `One` ports that declare `Vec3`.
+    #[track_caller]
+    pub fn vec3(&self, i: usize) -> Vec3 {
+        self.one(i).vec3()
     }
 }
 
