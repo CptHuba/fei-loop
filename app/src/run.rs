@@ -75,6 +75,12 @@ fn describe(error: &ValidationError, ids: &NodeIds, document: &Document) -> Stri
             .and_then(|spec| spec.describe().inputs.get(input).map(|port| port.name))
             .unwrap_or("?")
     };
+    let output = |position: usize, output: usize| {
+        document
+            .spec(ids.id_of(position))
+            .and_then(|spec| spec.describe().outputs.get(output).map(|port| port.name))
+            .unwrap_or("?")
+    };
 
     match error {
         ValidationError::UnconnectedInput { node, input: port } => {
@@ -101,7 +107,23 @@ fn describe(error: &ValidationError, ids: &NodeIds, document: &Document) -> Stri
             )
         }
         ValidationError::DanglingReference { .. } => "a wire points at nothing".to_string(),
-        ValidationError::TypeMismatch { .. } => "a wire joins different signal types".to_string(),
+        ValidationError::TypeMismatch {
+            from_node,
+            from_output,
+            to_node,
+            to_input,
+            got,
+            expected,
+            ..
+        } => {
+            format!(
+                "{}.{} is a {got:?}, but {}.{} needs a {expected:?}",
+                name(*from_node),
+                output(*from_node, *from_output),
+                name(*to_node),
+                input(*to_node, *to_input)
+            )
+        }
     }
 }
 
@@ -152,5 +174,83 @@ impl Run {
                     .collect(),
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fei_loop::document::{Edit, Position, Wire};
+    use fei_loop::nodes::NodeSpec;
+    use fei_loop::nodes::plant::{Plant, PlantParams};
+    use fei_loop::nodes::source::{Source, SourceParams};
+    use fei_loop::nodes::split::Split;
+
+    fn add(document: &mut Document, spec: NodeSpec) -> NodeId {
+        let id = document.allocate_id();
+        let position = Position { x: 0.0, y: 0.0 };
+        document
+            .apply(Edit::AddNode { id, spec, position })
+            .unwrap();
+        id
+    }
+
+    fn connect(
+        document: &mut Document,
+        from: NodeId,
+        from_output: usize,
+        to: NodeId,
+        to_input: usize,
+    ) {
+        let wire = Wire {
+            from,
+            from_output,
+            to,
+            to_input,
+        };
+        document.apply(Edit::Connect(wire)).unwrap();
+    }
+
+    #[test]
+    fn type_mismatch_names_both_ports_and_types() {
+        let mut document = Document::new();
+        let source = add(
+            &mut document,
+            NodeSpec::Source(SourceParams::Constant { value: 1.0 }),
+        );
+        let plant = add(
+            &mut document,
+            NodeSpec::Plant(PlantParams {
+                inertia: 1.0,
+                damping: 1.0,
+                initial_angle: 0.0,
+                initial_rate: 0.0,
+            }),
+        );
+        let split = add(&mut document, NodeSpec::Split);
+        connect(
+            &mut document,
+            source,
+            Source::OUT_VALUE,
+            plant,
+            Plant::IN_ACTUATOR,
+        );
+        // The second output, so mixing up the ports would show in the message.
+        connect(
+            &mut document,
+            plant,
+            Plant::OUT_RATE,
+            split,
+            Split::IN_SIGNAL,
+        );
+
+        let Run::Invalid(errors) = Run::start(&document) else {
+            panic!("a scalar wired into a Split must be rejected");
+        };
+
+        assert_eq!(
+            errors,
+            ["Plant.rate is a Scalar, but Split.signal needs a Vec3"]
+        );
     }
 }

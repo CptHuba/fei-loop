@@ -77,8 +77,7 @@ Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance de
 - [x] Viewer node (plots come from the graph)
 - [x] Noise, Low-pass and Delay nodes
 - [x] Graph model: a document with stable node ids, changed through edit values
-- [x] Validator: connections, wire counts, execution order, algebraic loops (signal type
-  check deferred to milestone 2)
+- [x] Validator: connections, wire counts, signal types, execution order, algebraic loops
 - [x] Engine: two-phase stepping in topological order
 - [x] Parameters: live edits, each node decides what applies live and what needs a restart
   (fields are written per node type; no generic parameter descriptors yet)

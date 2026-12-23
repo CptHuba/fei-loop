@@ -33,6 +33,10 @@ pub enum ValidationError {
     /// A connection joins ports of different signal types.
     TypeMismatch {
         connection: usize,
+        from_node: usize,
+        from_output: usize,
+        to_node: usize,
+        to_input: usize,
         got: SignalType,
         expected: SignalType,
     },
@@ -57,6 +61,7 @@ pub fn validate(graph: Graph) -> Result<VerifiedGraph, (Graph, Vec<ValidationErr
     }
 
     check_input_wire_counts(&graph, &mut errors);
+    check_signal_types(&graph, &mut errors);
 
     let order = match kahn_topological_sort(&graph) {
         Ok(order) => Some(order),
@@ -114,6 +119,33 @@ fn check_input_wire_counts(graph: &Graph, errors: &mut Vec<ValidationError>) {
                 InputKind::ZeroOrMore => None,
             };
             errors.extend(error);
+        }
+    }
+}
+
+/// Checks that every wire joins an output and an input of the same signal type.
+///
+/// Dangling wires are skipped, since a missing port has no type and the wire already has its
+/// own error. Errors are appended in connection order.
+fn check_signal_types(graph: &Graph, errors: &mut Vec<ValidationError>) {
+    for (index, connection) in graph.connections.iter().enumerate() {
+        if is_dangling(graph, connection) {
+            continue;
+        }
+        let from_node = &graph.nodes[connection.from_node];
+        let to_node = &graph.nodes[connection.to_node];
+        let got = from_node.describe().outputs[connection.from_output].signal_type;
+        let expected = to_node.describe().inputs[connection.to_input].signal_type;
+        if got != expected {
+            errors.push(ValidationError::TypeMismatch {
+                connection: index,
+                from_node: connection.from_node,
+                from_output: connection.from_output,
+                to_node: connection.to_node,
+                to_input: connection.to_input,
+                got,
+                expected,
+            });
         }
     }
 }
@@ -308,6 +340,7 @@ mod tests {
     use crate::nodes::AnyNode;
     use crate::nodes::plant::{Plant, PlantParams};
     use crate::nodes::source::{Source, SourceParams};
+    use crate::nodes::split::Split;
     use crate::nodes::sum::Sum;
 
     /// A Source node (any mode). It has 0 inputs and 1 output.
@@ -328,6 +361,11 @@ mod tests {
     /// A Sum node. Inputs: plus (OneOrMore), minus (ZeroOrMore). One output.
     fn sum() -> AnyNode {
         AnyNode::Sum(Sum::new())
+    }
+
+    /// A Split node. It has 1 Vec3 input (signal) and 3 scalar outputs (x, y, z).
+    fn split() -> AnyNode {
+        AnyNode::Split(Split::new())
     }
 
     /// Shorthand for building a Connection, so each test reads as one line per wire.
@@ -929,5 +967,108 @@ mod tests {
         let errors = errors_of(graph);
 
         assert_eq!(loops_of(&errors), vec![vec![0, 1, 2]], "{errors:?}");
+    }
+
+    #[test]
+    fn wire_between_different_types_is_rejected() {
+        let graph = Graph {
+            nodes: vec![source(), split()],
+            connections: vec![connection(0, Source::OUT_VALUE, 1, Split::IN_SIGNAL)],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [ValidationError::TypeMismatch {
+                    connection: 0,
+                    from_node: 0,
+                    from_output: Source::OUT_VALUE,
+                    to_node: 1,
+                    to_input: Split::IN_SIGNAL,
+                    got: SignalType::Scalar,
+                    expected: SignalType::Vec3,
+                }]
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn dangling_wire_gives_no_type_error() {
+        // The Source has no output 1. The Split's input still counts as connected, so the
+        // dangling error is the only one.
+        let graph = Graph {
+            nodes: vec![source(), split()],
+            connections: vec![connection(0, 1, 1, Split::IN_SIGNAL)],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [ValidationError::DanglingReference { connection: 0 }]
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn type_mismatch_is_reported_alongside_a_loop() {
+        // Sums 0 and 1 form an algebraic loop, and Source 2 is wired into Split 3.
+        let graph = Graph {
+            nodes: vec![sum(), sum(), source(), split()],
+            connections: vec![
+                connection(1, Sum::OUT_SUM, 0, Sum::IN_PLUS),
+                connection(0, Sum::OUT_SUM, 1, Sum::IN_PLUS),
+                connection(2, Source::OUT_VALUE, 3, Split::IN_SIGNAL),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [
+                    ValidationError::TypeMismatch { connection: 2, .. },
+                    ValidationError::AlgebraicLoop { .. },
+                ]
+            ),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn every_mismatched_wire_gets_its_own_error() {
+        // Two wires of the wrong type into one input. Removing either wire still leaves a
+        // mismatch, so each one is reported next to the wire count error.
+        let graph = Graph {
+            nodes: vec![source(), source(), split()],
+            connections: vec![
+                connection(0, Source::OUT_VALUE, 2, Split::IN_SIGNAL),
+                connection(1, Source::OUT_VALUE, 2, Split::IN_SIGNAL),
+            ],
+        };
+
+        let errors = errors_of(graph);
+
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [
+                    ValidationError::MultipleConnections {
+                        node: 2,
+                        input: Split::IN_SIGNAL,
+                        ..
+                    },
+                    ValidationError::TypeMismatch { connection: 0, .. },
+                    ValidationError::TypeMismatch { connection: 1, .. },
+                ]
+            ),
+            "{errors:?}"
+        );
     }
 }
