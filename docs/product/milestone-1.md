@@ -188,8 +188,8 @@ Product requirements that raise design questions. Each is a candidate ADR. Statu
 5. **Graph files.** How are graph meaning and editor layout separated in the saved format?
    *Decided in [ADR 0007](../adr/0007-graph-files.md), building on ADR 0002.*
 6. **Vehicle boundary.** Where exactly is the edge between the Plant node and vehicle physics,
-   so the M2 quadcopter fits without changing the engine? *Deferred to M2; the Plant node
-   is sufficient for M1.*
+   so the M2 quadcopter fits without changing the engine? *Deferred to M2, then decided
+   in [ADR 0008](../adr/0008-vehicle-boundary.md).*
 7. **Crate/module structure.** Which parts are separate modules or crates, and in which
    direction do dependencies point? *Answered by the code: a library crate (`fei_loop`) with
    modules `signal`, `node`, `nodes`, `graph`, `validator`, `engine`, dependencies pointing

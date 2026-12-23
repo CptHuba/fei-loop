@@ -32,3 +32,4 @@ Candidate topics are listed in
 | [0005](0005-live-mode.md) | Live mode | Accepted |
 | [0006](0006-edit-operations.md) | Edit operations and the editor model | Accepted |
 | [0007](0007-graph-files.md) | Graph files | Accepted |
+| [0008](0008-vehicle-boundary.md) | Vehicle boundary | Accepted |
