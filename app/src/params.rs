@@ -5,8 +5,10 @@ use std::time::Duration;
 use eframe::egui;
 
 use fei_loop::document::NodeId;
+use fei_loop::math::Vec3;
 use fei_loop::nodes::NodeSpec;
 use fei_loop::nodes::pid::OutputLimits;
+use fei_loop::nodes::quadcopter::QuadcopterParams;
 use fei_loop::nodes::source::SourceParams;
 
 /// Draws editable fields for `spec` and changes it in place. Returns true if anything
@@ -31,6 +33,7 @@ pub fn edit(ui: &mut egui::Ui, id: NodeId, spec: &mut NodeSpec) -> bool {
                     changed |= number(ui, "initial angle", &mut params.initial_angle, 0.01);
                     changed | number(ui, "initial rate", &mut params.initial_rate, 0.01)
                 }
+                NodeSpec::Quadcopter(params) => quadcopter(ui, params),
                 NodeSpec::LowPass(params) => {
                     at_least_zero(ui, "time constant [s]", &mut params.time_constant)
                 }
@@ -99,6 +102,57 @@ fn positive(ui: &mut egui::Ui, label: &str, value: &mut f64) -> bool {
         .changed();
     ui.end_row();
     changed
+}
+
+/// A positive number that can be far below 0.001, shown like 1e-5.
+fn coefficient(ui: &mut egui::Ui, label: &str, value: &mut f64) -> bool {
+    ui.label(label);
+    let speed = *value * 0.01;
+    let changed = ui
+        .add(
+            egui::DragValue::new(value)
+                .speed(speed)
+                .range(1e-12..=f64::MAX)
+                .custom_formatter(|value, _| format!("{value:e}"))
+                .custom_parser(|text| text.trim().parse().ok()),
+        )
+        .changed();
+    ui.end_row();
+    changed
+}
+
+/// Three numbers side by side.
+fn vector(ui: &mut egui::Ui, label: &str, value: &mut Vec3, speed: f64, min: f64) -> bool {
+    ui.label(label);
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        for component in [&mut value.x, &mut value.y, &mut value.z] {
+            let field = egui::DragValue::new(component)
+                .speed(speed)
+                .range(min..=f64::MAX);
+            changed |= ui.add(field).changed();
+        }
+    });
+    ui.end_row();
+    changed
+}
+
+fn quadcopter(ui: &mut egui::Ui, params: &mut QuadcopterParams) -> bool {
+    let mut changed = positive(ui, "mass [kg]", &mut params.mass);
+    changed |= at_least_zero(ui, "arm length [m]", &mut params.arm_length);
+    changed |= vector(ui, "inertia [kg·m²]", &mut params.inertia, 0.001, 0.0001);
+    changed |= coefficient(ui, "thrust coeff.", &mut params.thrust_coefficient);
+    changed |= coefficient(ui, "torque coeff.", &mut params.torque_coefficient);
+    changed |= at_least_zero(ui, "max speed [rad/s]", &mut params.max_rotor_speed);
+    changed |= at_least_zero(ui, "motor lag [s]", &mut params.motor_lag);
+    changed
+        | vector(
+            ui,
+            "start [m]",
+            &mut params.initial_position,
+            0.05,
+            f64::MIN,
+        )
 }
 
 fn source(ui: &mut egui::Ui, id: NodeId, params: &mut SourceParams) -> bool {
@@ -217,4 +271,27 @@ fn limits(ui: &mut egui::Ui, limits: &mut Option<OutputLimits>) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::default_specs;
+    use fei_loop::document::Document;
+
+    #[test]
+    fn showing_the_fields_changes_nothing() {
+        let id = Document::new().allocate_id();
+        for (name, spec) in default_specs() {
+            let mut shown = spec.clone();
+            let mut changed = false;
+            let mut output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                changed |= edit(ui, id, &mut shown);
+            });
+
+            output.textures_delta.clear();
+            assert!(!changed, "{name}");
+            assert_eq!(shown, spec, "{name}");
+        }
+    }
 }

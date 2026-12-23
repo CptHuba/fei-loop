@@ -111,6 +111,7 @@ mod tests {
     use crate::document::Build;
     use crate::nodes::pid::{OutputLimits, PidParams};
     use crate::nodes::plant::PlantParams;
+    use crate::nodes::quadcopter::QuadcopterParams;
     use crate::nodes::source::SourceParams;
     use crate::nodes::viewer::ViewerParams;
     use crate::validator::validate;
@@ -156,6 +157,11 @@ mod tests {
                 window: Duration::from_millis(7500),
             }),
             30.0,
+        );
+        add(
+            &mut doc,
+            NodeSpec::Quadcopter(QuadcopterParams::default()),
+            40.0,
         );
         for (from, to, to_input) in [(source, pid, 0), (pid, viewer, 0)] {
             let wire = Wire {

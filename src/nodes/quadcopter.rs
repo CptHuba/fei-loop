@@ -8,8 +8,6 @@ use crate::signal::{Signal, SignalType};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::FRAC_1_SQRT_2;
 
-// TODO Register the node in `NodeSpec`, `AnyNode` and the app.
-
 /// A quadcopter as a rigid body with four rotors in an X layout.
 ///
 /// World axes are x forward, y left and z up. Position and velocity are in world axes, body

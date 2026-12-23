@@ -68,7 +68,7 @@ Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed i
 - [x] `Vec3` and `Quaternion` math types
 - [x] `Vec3` and `Quaternion` signals, checked by the validator
 - [x] Split node (`Vec3` to three scalars)
-- [ ] Quadcopter node, verified against analytical solutions
+- [x] Quadcopter node, verified against analytical solutions
 - [ ] Mixer node
 - [ ] Attitude error and attitude angles, computed from quaternions
 

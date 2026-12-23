@@ -22,6 +22,7 @@ use fei_loop::nodes::low_pass::LowPassParams;
 use fei_loop::nodes::noise::NoiseParams;
 use fei_loop::nodes::pid::PidParams;
 use fei_loop::nodes::plant::PlantParams;
+use fei_loop::nodes::quadcopter::QuadcopterParams;
 use fei_loop::nodes::source::SourceParams;
 use fei_loop::nodes::viewer::ViewerParams;
 
@@ -32,7 +33,7 @@ use crate::views::dot;
 pub const NODE_GROUPS: &[(&str, &[&str])] = &[
     ("Signals", &["Source", "Noise", "Split"]),
     ("Control", &["PID", "Sum", "Low-pass", "Delay"]),
-    ("Vehicle", &["Plant"]),
+    ("Vehicle", &["Plant", "Quadcopter"]),
     ("Observe", &["Viewer"]),
 ];
 
@@ -618,7 +619,7 @@ impl SnarlViewer<NodeId> for EditorViewer<'_> {
 }
 
 /// Every node type with its starting parameters.
-fn default_specs() -> Vec<(&'static str, NodeSpec)> {
+pub fn default_specs() -> Vec<(&'static str, NodeSpec)> {
     vec![
         (
             "Source",
@@ -645,6 +646,10 @@ fn default_specs() -> Vec<(&'static str, NodeSpec)> {
                 initial_angle: 0.0,
                 initial_rate: 0.0,
             }),
+        ),
+        (
+            "Quadcopter",
+            NodeSpec::Quadcopter(QuadcopterParams::default()),
         ),
         ("Sum", NodeSpec::Sum),
         ("Split", NodeSpec::Split),
