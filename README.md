@@ -74,7 +74,7 @@ Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed i
 
 **Application**
 - [x] Type mismatch messages that name both ports and both types
-- [ ] 3D view of the quadcopter
+- [x] 3D view of the quadcopter, in a window of its own
 
 **Flying**
 - [ ] Rate and attitude control loops

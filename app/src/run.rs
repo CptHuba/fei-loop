@@ -135,6 +135,8 @@ pub enum Run {
         plots: Vec<ViewerPlot>,
         /// Positions of the Plants, for the 2D view.
         plants: Vec<usize>,
+        /// Positions of the Quadcopters, for the world view.
+        quadcopters: Vec<usize>,
         /// Maps document ids to engine positions, for live parameter changes.
         ids: NodeIds,
     },
@@ -147,13 +149,15 @@ impl Run {
     pub fn start(document: &Document) -> Self {
         let Build { graph, ids } = document.build();
         let plots = viewer_plots(&graph, &ids);
-        let plants = graph
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, node)| matches!(node, AnyNode::Plant(_)))
-            .map(|(index, _)| index)
-            .collect();
+        let positions = |wanted: fn(&AnyNode) -> bool| -> Vec<usize> {
+            let nodes = graph.nodes.iter().enumerate();
+            nodes
+                .filter(|(_, node)| wanted(node))
+                .map(|(index, _)| index)
+                .collect()
+        };
+        let plants = positions(|node| matches!(node, AnyNode::Plant(_)));
+        let quadcopters = positions(|node| matches!(node, AnyNode::Quadcopter(_)));
         let history_window = plots
             .iter()
             .map(|plot| plot.window)
@@ -165,6 +169,7 @@ impl Run {
                 driver: Box::new(LiveDriver::new(Engine::new(verified, DT), history_window)),
                 plots,
                 plants,
+                quadcopters,
                 ids,
             },
             Err((_, errors)) => Run::Invalid(

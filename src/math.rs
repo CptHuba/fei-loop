@@ -24,6 +24,10 @@ impl Vec3 {
         }
     }
 
+    pub fn dot(self, other: Self) -> f64 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+
     pub fn component_mul(self, other: Self) -> Self {
         Self {
             x: self.x * other.x,
@@ -257,6 +261,11 @@ mod tests {
         let a = vec3(0.1, -0.2, 0.3);
 
         assert_eq!(a.cross(a), Vec3::ZERO);
+    }
+
+    #[test]
+    fn dot_adds_the_products_of_all_components() {
+        assert_eq!(A.dot(B), -27.0);
     }
 
     #[test]

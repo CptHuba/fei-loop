@@ -11,6 +11,7 @@ mod params;
 mod run;
 mod theme;
 mod views;
+mod world;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -25,6 +26,7 @@ use editor::{Changes, Editor, NODE_GROUPS};
 use file_dialog::{FileDialog, Outcome, Purpose};
 use run::Run;
 use views::View;
+use world::WorldView;
 
 fn main() -> eframe::Result {
     eframe::run_native(
@@ -97,6 +99,7 @@ struct FeiLoopApp {
     run: Run,
     view: View,
     panels: Panels,
+    world: WorldView,
     /// The graph's file, or `None` before it is saved for the first time.
     path: Option<PathBuf>,
     /// The document as it is in the file, to tell whether there are unsaved changes.
@@ -126,6 +129,7 @@ impl FeiLoopApp {
                 plots: true,
                 plant: true,
             },
+            world: WorldView::new(),
             path: None,
             dialog: None,
             confirming: None,
@@ -319,6 +323,7 @@ impl FeiLoopApp {
                 ui.checkbox(&mut self.panels.nodes, "Node library");
                 ui.checkbox(&mut self.panels.plots, "Plots");
                 ui.checkbox(&mut self.panels.plant, "Plant view");
+                ui.checkbox(&mut self.world.open, "World window");
                 ui.separator();
                 ui.checkbox(&mut self.editor.wires.right_angles, "Right-angle wires");
                 ui.checkbox(&mut self.editor.wires.above_nodes, "Wires above nodes");
@@ -396,6 +401,9 @@ impl FeiLoopApp {
                 if ui.button("−").on_hover_text("Zoom out").clicked() {
                     command = Some(Command::ZoomOut);
                 }
+                ui.separator();
+                ui.toggle_value(&mut self.world.open, "World")
+                    .on_hover_text("Show the quadcopter in a window of its own");
             });
         });
         if restart {
@@ -634,5 +642,6 @@ impl eframe::App for FeiLoopApp {
         }
         self.confirm_unsaved(&ctx);
         self.file_dialog(&ctx);
+        self.world.show(&ctx, &self.run, self.editor.document());
     }
 }

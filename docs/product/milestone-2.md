@@ -125,6 +125,8 @@ Starting guesses, to be confirmed or changed once the physics runs:
    The signs show the torque on the frame when that motor speeds up. Positive roll lowers
    the right side, positive pitch lowers the nose, and positive yaw turns left.
 4. **3D rendering.** Which technology draws the view? A new dependency needs an ADR.
+   *Answered 2026-12-23:* egui draws it as projected lines in a second window, so no new
+   dependency is needed.
 5. **Vehicle values.** Which real quadcopter do the default parameters resemble?
    *Answered 2026-12-23:* none in particular. The values are plausible for a calm 1 kg
    quadcopter, not measured from a real one.

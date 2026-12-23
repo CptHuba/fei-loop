@@ -45,6 +45,18 @@ impl Signal {
         }
     }
 
+    /// The value of a `Quaternion` signal. Panics for any other type, like `scalar`.
+    #[track_caller]
+    pub fn quaternion(&self) -> Quaternion {
+        match self {
+            Signal::Quaternion(value) => *value,
+            other => panic!(
+                "expected a Quaternion signal, got {:?}",
+                other.signal_type()
+            ),
+        }
+    }
+
     pub fn signal_type(&self) -> SignalType {
         match self {
             Signal::Scalar(_) => SignalType::Scalar,
@@ -84,6 +96,19 @@ mod tests {
     #[should_panic(expected = "expected a Vec3 signal, got Scalar")]
     fn vec3_refuses_another_type() {
         Signal::Scalar(1.0).vec3();
+    }
+
+    #[test]
+    fn quaternion_returns_the_value() {
+        let value = Quaternion::new(1.0, 2.0, 3.0, 4.0).unwrap();
+
+        assert_eq!(Signal::Quaternion(value).quaternion(), value);
+    }
+
+    #[test]
+    #[should_panic(expected = "expected a Quaternion signal, got Scalar")]
+    fn quaternion_refuses_another_type() {
+        Signal::Scalar(1.0).quaternion();
     }
 
     #[test]
