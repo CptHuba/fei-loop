@@ -13,7 +13,8 @@
 controller: sense → control → actuate → sense again.
 
 > **Status: early development, v0.1.0.** Milestone 1 is complete: a live node editor drives
-> a simulated single-axis plant, with live plots and a 2D view. See [Progress](#progress).
+> a simulated single-axis plant, with live plots and a 2D view. Milestone 2, a quadcopter, is
+> in progress. See [Progress](#progress).
 
 ## What it is
 
@@ -46,8 +47,8 @@ checked against analytical solutions, and the simulation is deterministic.
 
 | Milestone | Focus |
 |---|---|
-| **1: Live node editor** (current) | Node editor, graph engine and live plots on a simple single-axis plant that can be verified by hand |
-| **2: Quadcopter** | Full 6-DOF rigid-body quadcopter with quaternion attitude and a 3D view |
+| **1: Live node editor** (done, v0.1.0) | Node editor, graph engine and live plots on a simple single-axis plant that can be verified by hand |
+| **2: Quadcopter** (current) | Full 6-DOF rigid-body quadcopter that holds an attitude and an altitude, with a 3D view |
 | **3: Sensors and estimation** | Realistic IMU models; complementary and Kalman filters |
 
 Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed in
@@ -55,9 +56,35 @@ Later ideas (fixed-wing aircraft, analysis tools, auto-tuning, …) are listed i
 
 ## Progress
 
-Milestone 1 ([scope and acceptance demo](docs/product/milestone-1.md)):
+### Milestone 2: Quadcopter (in progress)
 
-Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance demo pass.
+[Scope and acceptance demo](docs/product/milestone-2.md)
+
+**Design**
+- [x] Milestone 2 scope and acceptance demo
+- [x] [ADR 0008](docs/adr/0008-vehicle-boundary.md): vehicle boundary
+
+**Core (headless)**
+- [x] `Vec3` and `Quaternion` math types
+- [x] `Vec3` and `Quaternion` signals, checked by the validator
+- [x] Split node (`Vec3` to three scalars)
+- [ ] Quadcopter node, verified against analytical solutions
+- [ ] Mixer node
+- [ ] Attitude error and attitude angles, computed from quaternions
+
+**Application**
+- [x] Type mismatch messages that name both ports and both types
+- [ ] 3D view of the quadcopter
+
+**Flying**
+- [ ] Rate and attitude control loops
+- [ ] Altitude hold
+- [ ] Acceptance demo passes
+
+### Milestone 1: Live node editor (done)
+
+Tagged `v0.1.0`. All nine steps of the
+[acceptance demo](docs/product/milestone-1.md#acceptance-demo-definition-of-done) pass.
 
 **Design**
 - [x] Product vision and milestone 1 scope
@@ -67,6 +94,7 @@ Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance de
 - [x] [ADR 0004](docs/adr/0004-gui-technology.md): GUI technology
 - [x] [ADR 0005](docs/adr/0005-live-mode.md): live mode
 - [x] [ADR 0006](docs/adr/0006-edit-operations.md): edit operations and the editor model
+- [x] [ADR 0007](docs/adr/0007-graph-files.md): graph files
 
 **Core (headless)**
 - [x] Signal types, step context and `Node` trait with port descriptors
@@ -77,7 +105,7 @@ Milestone 1 is complete and tagged `v0.1.0`: all nine steps of the acceptance de
 - [x] Viewer node (plots come from the graph)
 - [x] Noise, Low-pass and Delay nodes
 - [x] Graph model: a document with stable node ids, changed through edit values
-- [x] Validator: connections, wire counts, signal types, execution order, algebraic loops
+- [x] Validator: connections, wire counts, execution order, algebraic loops
 - [x] Engine: two-phase stepping in topological order
 - [x] Parameters: live edits, each node decides what applies live and what needs a restart
   (fields are written per node type; no generic parameter descriptors yet)
@@ -116,7 +144,9 @@ CI runs these checks on every push and pull request.
 The [`docs/`](docs/README.md) directory is the project's knowledge base:
 
 - [Product vision](docs/product/vision.md): purpose, goals, non-goals, quality goals
-- [Milestone 1](docs/product/milestone-1.md): requirements and acceptance demo
+- [Milestone 1](docs/product/milestone-1.md) and [Milestone 2](docs/product/milestone-2.md):
+  requirements and acceptance demos
+- [Roadmap](docs/product/roadmap.md): milestones and later ambitions
 - [Glossary](docs/product/glossary.md): control and simulation vocabulary
 - [Architecture Decision Records](docs/adr/README.md): what was decided, why, and what was rejected
 
@@ -127,8 +157,7 @@ generator.
 
 Design decisions are mine, made through discussion with an AI mentor that challenges
 assumptions, proposes alternatives and explains trade-offs. I write the code; the AI reviews
-it, drafts documentation from our decisions, and occasionally writes small parts (such as
-tests) on explicit request.
+it, drafts documentation from our decisions, and writes tests on explicit request.
 
 ## License
 
